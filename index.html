@@ -1,0 +1,2060 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c98a00">
+<meta name="description" content="Stockkarten, Varroa, Bestandsbuch, Königinnenzucht – läuft offline im Browser.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stockkarte">
+<title>Stockkarte</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Grundlage */
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font-size:14px;-webkit-text-size-adjust:100%}
+img{max-width:100%}
+[hidden]{display:none!important}
+/* Layout: sticky Kopf mit Saisonzahlen, darunter Tabs; Völker als Wabenkarten, Detail als eigene Ansicht, Eingaben im Overlay-Formular */
+:root{
+  --bg:#f5f6f0; --surface:#ffffff; --sunk:#eceee4; --line:#d9dccd;
+  --ink:#231c12; --muted:#6b6455; --accent:#c98a00; --accent-ink:#3a2800; --accent-soft:#fbefcc;
+  --ok:#2f7d4a; --warn:#b86a00; --bad:#b3362b;
+  --q-weiss:#f4f4f4; --q-gelb:#f2c81b; --q-rot:#d63b2f; --q-gruen:#2f9a4a; --q-blau:#2b6fd6;
+  --f-display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#17140f; --surface:#211d16; --sunk:#1b1812; --line:#3a3428;
+  --ink:#f1eadb; --muted:#ab9f88; --accent:#f0b429; --accent-ink:#2a1c00; --accent-soft:#3d2f10;
+  --ok:#5fbf7d; --warn:#f0a040; --bad:#ef7a6c; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#17140f; --surface:#211d16; --sunk:#1b1812; --line:#3a3428;
+  --ink:#f1eadb; --muted:#ab9f88; --accent:#f0b429; --accent-ink:#2a1c00; --accent-soft:#3d2f10;
+  --ok:#5fbf7d; --warn:#f0a040; --bad:#ef7a6c; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.top .wrap{padding-block:14px 0;display:flex;flex-direction:column;gap:12px}
+.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.brand h1{font-family:var(--f-display);font-weight:700;font-size:1.7rem;margin:0;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+.hexlogo{width:28px;height:32px;background:var(--accent);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.season{display:flex;gap:18px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+.season b{font-family:var(--f-mono);font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;font-size:1rem;margin-right:4px}
+nav.tabs{display:flex;gap:4px;overflow-x:auto}
+nav.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 12px;font:600 .92rem var(--f-body);color:var(--muted);cursor:pointer;white-space:nowrap}
+nav.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+main .wrap{padding-block:20px 80px;display:flex;flex-direction:column;gap:18px}
+.status{font-size:.85rem;color:var(--muted);background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px}
+.status.warn{color:var(--warn)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+h2{font-family:var(--f-display);font-weight:700;font-size:1.3rem;margin:0;text-wrap:balance}
+h3{font-family:var(--f-display);font-weight:500;font-size:1.05rem;margin:0}
+.btn{font:600 .9rem var(--f-body);border-radius:8px;padding:9px 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.05)}
+.btn.danger{color:var(--bad);border-color:var(--bad);background:transparent}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn:focus-visible,nav.tabs button:focus-visible,.card:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.seg label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;cursor:pointer;text-align:left;font:inherit;color:inherit;min-width:0}
+.card:hover{border-color:var(--accent)}
+.card .head{display:flex;gap:12px;align-items:center}
+.qhex{flex:none;width:40px;height:46px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;font:600 .78rem var(--f-mono);color:#1d1d1d;background:var(--q-c,var(--line))}
+.qhex.outline{box-shadow:inset 0 0 0 2px #0003}
+.card .name{font-family:var(--f-display);font-weight:700;font-size:1.15rem;line-height:1.2;overflow-wrap:anywhere}
+.sub{color:var(--muted);font-size:.84rem}
+dl.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0}
+dl.kv div{min-width:0}
+dl.kv dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+dl.kv dd{margin:0;font-family:var(--f-mono);font-size:.9rem;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:.74rem;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor;line-height:1.5}
+.chip.ok{color:var(--ok)} .chip.warn{color:var(--warn)} .chip.bad{color:var(--bad)} .chip.mut{color:var(--muted)}
+.chip.ex{color:var(--accent);border-style:dashed}
+
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:28px 20px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.empty p{margin:0;max-width:60ch;color:var(--muted)}
+
+.timeline{display:flex;flex-direction:column;gap:0;border-left:2px solid var(--line);margin-left:8px}
+.ev{position:relative;padding:0 0 18px 20px}
+.ev::before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--ev-c,var(--muted));border:2px solid var(--bg)}
+.ev .when{font-family:var(--f-mono);font-size:.8rem;color:var(--muted)}
+.ev .what{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ev .what strong{font-family:var(--f-display);font-weight:500}
+.ev .body{font-size:.9rem;overflow-wrap:anywhere}
+.ev .body .facts{font-family:var(--f-mono);font-size:.82rem;color:var(--muted)}
+.ev .acts{display:inline-flex;gap:2px}
+.ev .acts .btn{padding:2px 8px;font-size:.78rem}
+.t-durchsicht{--ev-c:var(--accent)} .t-varroa{--ev-c:var(--bad)} .t-behandlung{--ev-c:var(--q-blau)} .t-fuetterung{--ev-c:var(--ok)} .t-ernte{--ev-c:var(--q-gelb)} .t-notiz{--ev-c:var(--muted)}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.detail{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:760px){.detail{grid-template-columns:1fr}}
+
+.tablebox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:640px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;background:var(--sunk)}
+td.num,th.num{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{font:600 .8rem var(--f-body);padding:5px 11px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.filters button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+/* Overlay-Formular */
+.overlay{position:fixed;inset:0;z-index:20;background:#0008;display:flex;align-items:flex-end;justify-content:center;padding:env(safe-area-inset-top,0px) 0 0}
+@media (min-width:640px){.overlay{align-items:center;padding:24px}}
+.sheet{background:var(--surface);color:var(--ink);width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:20px max(18px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+@media (min-width:640px){.sheet{border-radius:14px}}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:480px){.fields{grid-template-columns:1fr}}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field.full{grid-column:1/-1}
+.field label,.field .lab{font-size:.76rem;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.field .hint{font-size:.75rem;color:var(--muted)}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+textarea{min-height:72px;resize:vertical}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:.86rem;background:var(--bg)}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label:has(input:checked){background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.typesel{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.typesel label{justify-content:center}
+.confirm{background:var(--sunk);border:1px solid var(--bad);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:10px}
+.vpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.vpick label{justify-content:flex-start;min-width:0;overflow-wrap:anywhere}
+.vpick label::before{content:"";flex:none;width:14px;height:14px;border:1.5px solid var(--muted);border-radius:4px}
+.vpick label:has(input:checked)::before{background:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--bg)}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.thumb{position:relative;width:76px;height:76px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--sunk);cursor:pointer;flex:none}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:.8rem;line-height:22px;cursor:pointer;padding:0}
+.thumb.loading{display:grid;place-items:center;font-size:.72rem;color:var(--muted);cursor:default}
+.photo-add{display:inline-flex;align-items:center;justify-content:center;width:76px;height:76px;border:1.5px dashed var(--line);border-radius:8px;color:var(--muted);font-size:.78rem;text-align:center;cursor:pointer;flex:none}
+.photo-add:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.photo-add input{position:absolute;opacity:0;width:1px;height:1px}
+.lightbox{position:fixed;inset:0;z-index:40;background:#000d;display:grid;place-items:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));cursor:zoom-out}
+.lightbox img{max-width:100%;max-height:100%;border-radius:6px;object-fit:contain}
+.stands{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.stand{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-align:left;font:inherit;color:inherit;min-width:0}
+.stand:hover{border-color:var(--accent)}
+.stand[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+.stand .sn{font-family:var(--f-display);font-weight:700;font-size:1.05rem;display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
+.stand .meta{display:flex;gap:12px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+.stand .meta b{font-family:var(--f-mono);font-weight:500;color:var(--ink);margin-right:3px;font-variant-numeric:tabular-nums}
+.shex{flex:none;width:14px;height:16px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--accent)}
+.shex.wander{background:var(--q-blau)}
+.group{display:flex;flex-direction:column;gap:10px}
+.group-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:6px}
+.group-head h3{font-weight:700;font-size:1.2rem;display:flex;gap:8px;align-items:center}
+.chip.wander{color:var(--q-blau)}
+.t-wanderung{--ev-c:var(--q-blau)}
+.vpick small{color:var(--muted);font-size:.72rem;display:block}
+.vsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.vsum button{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:var(--r);padding:10px 14px;text-align:left;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.vsum button[aria-pressed="true"]{background:var(--sunk);box-shadow:inset 0 0 0 1px var(--c)}
+.vsum b{font-family:var(--f-mono);font-size:1.5rem;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--c)}
+.vsum span{font-size:.8rem;color:var(--muted)}
+table.vt td{vertical-align:middle}
+table.vt tr.lv-bad td:first-child{box-shadow:inset 4px 0 0 var(--bad)}
+table.vt tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 var(--warn)}
+table.vt tr.lv-ok td:first-child{box-shadow:inset 4px 0 0 var(--ok)}
+table.vt tr.lv-none td:first-child{box-shadow:inset 4px 0 0 var(--line)}
+.vt .val{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vt .trend{font-family:var(--f-mono);white-space:nowrap}
+.vt .trend.up{color:var(--bad)} .vt .trend.down{color:var(--ok)}
+.vt input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.spark{display:block}
+.vt .btn{white-space:nowrap}
+.vt td:nth-child(2) .btn{justify-content:flex-start;text-align:left;white-space:normal}
+.remind{gap:10px;border-color:var(--accent)}
+.rlist{display:flex;flex-direction:column;gap:6px}
+.ritem{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)}
+.ritem:last-child{border-bottom:0}
+.ritem .rn{flex:1;min-width:0}
+.agenda{display:flex;flex-direction:column;gap:14px}
+.aday h4{margin:0 0 4px;font:600 .78rem var(--f-body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.aday.over h4{color:var(--bad)} .aday.today h4{color:var(--accent)}
+.task{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+.task:last-child{border-bottom:0}
+.task input[type=checkbox]{width:20px;height:20px;margin-top:2px;accent-color:var(--ok);flex:none}
+.task .tb{flex:1;min-width:0}
+.task .tt{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.task .tt strong{font-family:var(--f-display);font-weight:500}
+.task.done .tt strong{text-decoration:line-through;color:var(--muted)}
+.task .ti{font-size:.84rem;color:var(--muted)}
+.pdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--pc);flex:none;align-self:center}
+.chip.serie{color:var(--ink);border-color:var(--line);background:var(--sunk)}
+.tlbox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.tlbox svg{display:block}
+.tlwrap{display:grid;grid-template-columns:auto minmax(0,1fr);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.tlwrap .tlbox{border:0;border-radius:0;border-left:1px solid var(--line)}
+.tlwrap .tlnames svg{display:block}
+.funnel{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:4px}
+.funnel div{min-width:0;background:var(--sunk);border-radius:6px;padding:6px 8px;display:flex;flex-direction:column}
+.funnel b{font-family:var(--f-mono);font-weight:500;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.funnel span{font-size:.74rem;color:var(--muted);overflow-wrap:anywhere}
+.funnel em{font-style:normal;font-size:.74rem;color:var(--muted);font-family:var(--f-mono)}
+.planrow{display:grid;grid-template-columns:28px 70px minmax(0,1fr);gap:8px;align-items:center}
+.planrow input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.qdot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--q-c,var(--line));vertical-align:-1px;box-shadow:inset 0 0 0 1px #0003;flex:none}
+table.zb tbody tr{cursor:pointer}
+table.zb tbody tr:hover td{background:var(--sunk)}
+table.zb td.nr{font-family:var(--f-mono);font-weight:500;white-space:nowrap}
+.stars{font-family:var(--f-mono);white-space:nowrap}
+.lineage{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.86rem}
+.lineage .chip{font-family:var(--f-mono)}
+.rate4{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+#zbq{max-width:260px}
+.egrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:8px}
+.eunit{position:relative;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--ec);border-radius:8px;padding:8px 10px 8px 34px;display:flex;flex-direction:column;gap:3px;cursor:pointer;min-width:0;text-align:left;font:inherit;color:inherit}
+.eunit:hover{border-color:var(--accent);border-left-color:var(--ec)}
+.eunit.sel{background:var(--accent-soft)}
+.eunit input{position:absolute;left:9px;top:10px;width:18px;height:18px;accent-color:var(--accent)}
+.eunit .enr{font-family:var(--f-mono);font-weight:500;font-size:.95rem;display:flex;gap:6px;align-items:center}
+.eunit .et{font-size:.74rem;color:var(--muted)}
+.eunit .es{font-size:.8rem;font-weight:600;color:var(--ec)}
+.eunit .eh{font-size:.74rem}
+.eunit .eh.warn{color:var(--warn)} .eunit .eh.bad{color:var(--bad)} .eunit .eh.mut{color:var(--muted)}
+.ebar{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 20px #0004}
+.ebar .btn{background:transparent;color:var(--bg);border-color:#fff4;padding:6px 10px;font-size:.84rem}
+.ebar .btn:hover{border-color:var(--bg)}
+.evlog{display:flex;flex-direction:column;gap:4px;font-size:.84rem;max-height:200px;overflow:auto}
+.evlog div{display:flex;gap:10px}.evlog span:first-child{font-family:var(--f-mono);color:var(--muted);flex:none}
+.saisonsel{display:inline-flex;gap:6px;align-items:center;font-size:.82rem;color:var(--muted);font-weight:600}
+.saisonsel select{width:auto;padding:5px 8px;font-weight:600;color:var(--ink)}
+.status.past{color:var(--ink);border-color:var(--accent);background:var(--accent-soft);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.syncpill{font:600 .78rem var(--f-body);border:1px solid var(--line);background:var(--sunk);color:var(--muted);border-radius:99px;padding:4px 10px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.syncpill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--sc,var(--muted))}
+.syncpill.ok{--sc:var(--ok);color:var(--ink)} .syncpill.busy{--sc:var(--accent);color:var(--ink)} .syncpill.warn{--sc:var(--warn);color:var(--warn)} .syncpill.bad{--sc:var(--bad);color:var(--bad)}
+.codebox{font-family:var(--f-mono);font-size:.82rem;background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere;user-select:all}
+ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:.88rem}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;font-size:.88rem;z-index:30}
+.fab{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 6px 20px #0003;border-radius:99px;padding:12px 18px}
+@media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1><span class="hexlogo" aria-hidden="true"></span>Stockkarte</h1>
+      <div class="row" style="gap:14px"><div class="season" id="season"></div><label class="saisonsel">Saison <select id="saison" aria-label="Saison wählen"></select></label><button type="button" class="syncpill" id="syncpill" data-act="od-open">OneDrive</button></div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="voelker" aria-selected="true">Völker</button>
+      <button role="tab" data-tab="varroa" aria-selected="false">Varroa</button>
+      <button role="tab" data-tab="zucht" aria-selected="false">Zucht</button>
+      <button role="tab" data-tab="zuchtbuch" aria-selected="false">Zuchtbuch</button>
+      <button role="tab" data-tab="begattung" aria-selected="false">Begattung</button>
+      <button role="tab" data-tab="chronik" aria-selected="false">Chronik</button>
+      <button role="tab" data-tab="bestandsbuch" aria-selected="false">Bestandsbuch</button>
+      <button role="tab" data-tab="ernte" aria-selected="false">Ernte</button>
+    </nav>
+  </div>
+</header>
+<main><div class="wrap" id="view"></div></main>
+<button class="btn primary fab" id="fab" type="button">+ Eintrag</button>
+<div id="modal-root"></div>
+<div id="lightbox-root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.27.0/lib/msal-browser.min.js" crossorigin="anonymous"></script>
+<script>
+(() => {
+"use strict";
+// ---------- Fachliches ----------
+const QUEEN_COLORS = [ // Endziffer Jahr → internationale Zeichenfarbe
+  ["blau","var(--q-blau)"],["weiß","var(--q-weiss)"],["gelb","var(--q-gelb)"],["rot","var(--q-rot)"],["grün","var(--q-gruen)"]
+];
+const queenColor = y => { const n = parseInt(y,10); if(!n) return null; return QUEEN_COLORS[n % 5]; };
+const TYPES = {
+  wanderung:{label:"Umzug", auto:true},
+  durchsicht:{label:"Durchsicht"}, varroa:{label:"Varroa-Kontrolle"}, behandlung:{label:"Behandlung"},
+  fuetterung:{label:"Fütterung"}, ernte:{label:"Ernte"}, notiz:{label:"Notiz"}
+};
+const BEUTEN = ["Zander","Deutsch Normalmaß","Dadant","Langstroth","Segeberger","Kuntzsch","Einraumbeute","Andere"];
+const RASSEN = ["Carnica","Buckfast","Mellifera","Ligustica","Hybrid / unbekannt"];
+const MITTEL = ["Ameisensäure 60 %","Ameisensäure 85 %","Oxalsäure (Träufeln)","Oxalsäure (Verdampfen)","Milchsäure 15 %","Thymol","Drohnenbrut entnommen","Totale Brutentnahme","Andere"];
+const FUTTER = ["Zuckerwasser 3:2","Zuckerwasser 1:1","Sirup (Invert)","Futterteig","Honig / Futterwaben"];
+// Schnellauswahl bei der Durchsicht; häufig genutzte rücken nach vorne
+const ARBEITEN = ["Honigraum aufgesetzt","Honigraum abgenommen","Erweitert (Zarge)","Eingeengt","Mittelwände gegeben","Drohnenrahmen geschnitten","Drohnenrahmen gegeben","Weiselzellen gebrochen","Brutwaben entnommen","Ableger gebildet","Futterwabe gegeben","Absperrgitter eingelegt","Bienenflucht eingelegt","Varroawindel eingelegt","Altwaben entnommen","Königin zugesetzt","Umgeweiselt","Fluglochkeil / Mäusegitter"];
+function arbeitenSorted(){
+  const c={}; for(const e of state.eintraege) if(Array.isArray(e.arbeiten)) for(const a of e.arbeiten) c[a]=(c[a]||0)+1;
+  const extra = Object.keys(c).filter(a=>!ARBEITEN.includes(a));
+  return [...ARBEITEN, ...extra].map((a,i)=>({a,i,n:c[a]||0})).sort((x,y)=>y.n-x.n || x.i-y.i).map(x=>x.a);
+}
+const BATCH_TYPES = ["behandlung","fuetterung"];   // für mehrere Völker auf einmal
+const PHOTO_TYPES = ["durchsicht","notiz"];
+const SORTEN = ["Frühtracht","Raps","Obstblüte","Akazie","Linde","Sommertracht","Wald","Blüte","Kastanie","Heide"];
+
+// ---------- Hilfen ----------
+const $ = (s,el=document) => el.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const fmtDate = iso => { if(!iso) return "–"; const [y,m,d] = iso.split("-"); return `${d}.${m}.${y}`; };
+const daysSince = iso => { if(!iso) return null; return Math.round((new Date(todayISO()) - new Date(iso)) / 864e5); };
+const num = v => { const n = parseFloat(String(v).replace(",",".")); return isFinite(n) ? n : null; };
+const fmtNum = (n,d=1) => n==null ? "–" : n.toLocaleString("de-AT",{maximumFractionDigits:d});
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2));
+let toastT;
+function toast(msg){ let t=$(".toast"); if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t);} t.textContent=msg; clearTimeout(toastT); toastT=setTimeout(()=>t.remove(),2600); }
+
+// ---------- Speicher ----------
+const COLLS = ["staende","voelker","eintraege","serien","einstellungen","koeniginnen","einheiten"];
+const state = { staende:[], voelker:[], eintraege:[], serien:[], einstellungen:[], koeniginnen:[], einheiten:[], saison:null, alleJahre:false, esel:new Set(), eStatus:"alle", eOrt:"alle", zshow:"aktiv", zbStatus:"alle", zbJahr:"alle", zbQ:"", tab:"voelker", volkId:null, filter:"alle", stand:"alle", vstand:"alle", vsel:new Set(), loaded:false, mode:"pending", note:"" };
+// ---------- Speicher im Browser (IndexedDB) ----------
+const IDB = {
+  db:null,
+  open(){ return new Promise((res,rej)=>{ const r=indexedDB.open("stockkarte",1);
+    r.onupgradeneeded=()=>{ const d=r.result; for(const n of ["daten","fotos","meta"]) if(!d.objectStoreNames.contains(n)) d.createObjectStore(n); };
+    r.onsuccess=()=>res(this.db=r.result); r.onerror=()=>rej(r.error); }); },
+  req(st, mode, fn){ return new Promise((res,rej)=>{ const tx=this.db.transaction(st,mode); const os=tx.objectStore(st); const r=fn(os); let out; if(r) r.onsuccess=()=>{ out=r.result; }; tx.oncomplete=()=>res(out); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error); }); },
+  get(st,k){ return this.req(st,"readonly",os=>os.get(k)); },
+  put(st,k,v){ return this.req(st,"readwrite",os=>os.put(v,k)); },
+  del(st,k){ return this.req(st,"readwrite",os=>os.delete(k)); },
+  keys(st){ return this.req(st,"readonly",os=>os.getAllKeys()); },
+  clear(st){ return this.req(st,"readwrite",os=>os.clear()); }
+};
+const fotoMap = new Map();
+const fotoUrl = id => fotoMap.get(id) || "";
+const fileSaver = {
+  async save({filename, data}){
+    const blob = data instanceof Blob ? data : new Blob([data]);
+    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = url; a.download = filename; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 10000);
+  }
+};
+const store = {
+  db:null, base:null, assets:null,
+  async init(){
+    state.mode = "local";
+    try{
+      await IDB.open();
+      for(const c of COLLS) state[c] = (await IDB.get("daten",c)) || [];
+      if(COLLS.every(c=>!state[c].length)){ // ältere Daten aus localStorage übernehmen
+        try{ const raw=localStorage.getItem("stockkarte"); if(raw){ const d=JSON.parse(raw); for(const c of COLLS){ state[c]=d[c]||[]; await IDB.put("daten",c,state[c]); } } }catch(e){}
+      }
+      for(const k of await IDB.keys("fotos")){ const b=await IDB.get("fotos",k); if(b) fotoMap.set(k, URL.createObjectURL(b)); }
+      state.lastBackup = (await IDB.get("meta","lastBackup")) || null;
+      this.assets = {
+        upload: async blob => { const id=uid(); await IDB.put("fotos",id,blob); fotoMap.set(id, URL.createObjectURL(blob)); return {id}; },
+        delete: async id => { Sync.fotoWeg(id); await IDB.del("fotos",id); const u=fotoMap.get(id); if(u) URL.revokeObjectURL(u); fotoMap.delete(id); return {deleted:true}; }
+      };
+      try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
+    }catch(e){
+      state.note = "Dieser Browser erlaubt hier keinen dauerhaften Speicher (z. B. privates Fenster). Einträge gehen beim Schließen verloren.";
+    }
+    state.loaded = true; render();
+    Sync.start();
+  },
+  async persist(coll){ if(!IDB.db) return; try{ await IDB.put("daten", coll, state[coll]); }catch(e){ toast("Speichern im Browser fehlgeschlagen. Ist der Speicher voll?"); throw e; } },
+  async save(coll, obj){
+    const id = obj.id || uid();
+    const body = {...obj}; delete body.id; body.geaendert = new Date().toISOString();
+    const arr = state[coll]; const i = arr.findIndex(x=>x.id===id); const rec={id,...body};
+    if(i>=0) arr[i]=rec; else arr.push(rec);
+    await this.persist(coll); render(); Sync.schedule(); return id;
+  },
+  async remove(coll, id){ state[coll] = state[coll].filter(x=>x.id!==id); Sync.tomb(coll,id); await this.persist(coll); render(); Sync.schedule(); },
+  async replaceAll(daten, fotos){
+    for(const c of COLLS){ state[c] = Array.isArray(daten[c]) ? daten[c] : []; await IDB.put("daten", c, state[c]); }
+    for(const u of fotoMap.values()) URL.revokeObjectURL(u); fotoMap.clear(); await IDB.clear("fotos");
+    for(const [id, dataUrl] of Object.entries(fotos||{})){ try{ const b = await (await fetch(dataUrl)).blob(); await IDB.put("fotos", id, b); fotoMap.set(id, URL.createObjectURL(b)); }catch(e){} }
+    render();
+  }
+};
+
+// ---------- Abgeleitete Werte ----------
+const entriesOf = vid => state.eintraege.filter(e=>e.volkId===vid).sort((a,b)=> (b.datum||"").localeCompare(a.datum||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
+const lastOf = (vid,typ) => entriesOf(vid).find(e=>e.typ===typ);
+const volkName = vid => state.voelker.find(v=>v.id===vid)?.name || "Gelöschtes Volk";
+const standById = sid => state.staende.find(s=>s.id===sid);
+const standName = (sid, fallback) => standById(sid)?.name || fallback || "ohne Stand";
+const sortedStaende = () => [...state.staende].sort((a,b)=>(a.art==="wander")-(b.art==="wander") || (a.name||"").localeCompare(b.name||"","de",{numeric:true}));
+const byName = (a,b) => (a.status==="aufgelöst")-(b.status==="aufgelöst") || (a.name||"").localeCompare(b.name||"","de",{numeric:true});
+// Seit wann steht das Volk am aktuellen Stand (letzter Umzug dorthin)
+const arrivedAt = v => entriesOf(v.id).find(e=>e.typ==="wanderung" && e.nachStandId===v.standId)?.datum;
+// Behandlungsschwelle natürlicher Milbenfall (Milben/Tag) je Monat der Zählung, Jan–Dez
+const VARROA_SCHWELLE = [1,1,1,1, 3,5,10,10, 3,1,1,1];
+const MONATE = ["Jän","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+const schwelle = datum => { const m=parseInt(String(datum||"").slice(5,7),10) || (new Date().getMonth()+1); return VARROA_SCHWELLE[m-1]; };
+function varroaRate(e){ if(!e) return null; if(e.methode==="Gemülldiagnose"){ const m=num(e.milben), t=num(e.tage)||1; return m==null?null:{v:m/t,unit:"Milben/Tag",thr:schwelle(e.datum)}; } const p=num(e.befall); return p==null?null:{v:p,unit:"% Befall",thr:3}; }
+// hoch = ab Schwelle; beobachten = ab halber Schwelle (bei % ab 1 %)
+function varroaLevel(r){ if(!r) return null; const warn = r.unit==="Milben/Tag" ? r.thr/2 : 1; return r.v>=r.thr?"bad":r.v>=warn?"warn":"ok"; }
+const schwellenText = () => [["Jän–Apr",1],["Mai",3],["Jun",5],["Jul–Aug",10],["Sep",3],["Okt–Dez",1]].map(([m,v])=>`${m} ${v}`).join(" · ");
+function flags(v){
+  const out=[]; const d=lastOfS(v.id,"durchsicht");
+  if(v.status==="aufgelöst"){ out.push(["mut","aufgelöst"]); return out; }
+  if(d){
+    if(d.schwarm==="bestiftet"||d.schwarm==="verdeckelt") out.push(["bad","Schwarmzellen "+d.schwarm]);
+    if(d.koenigin==="nein" && d.stifte==="nein") out.push(["bad","weisellos?"]);
+    if(d.futter==="knapp") out.push(["warn","Futter knapp"]);
+  } else out.push(["mut",`noch keine Durchsicht ${SZ()}`]);
+  const nd = nextDue(v); if(nd){ const [c,t]=dueText(nd); if(c!=="mut") out.push([c,"Durchsicht "+t]); }
+  const lv = varroaLevel(varroaRate(lastOfS(v.id,"varroa")));
+  if(lv==="bad") out.push(["bad","Varroa hoch"]); else if(lv==="warn") out.push(["warn","Varroa beobachten"]);
+  if(!out.length) out.push(["ok","unauffällig"]);
+  return out;
+}
+const year = String(new Date().getFullYear());
+// ---------- Saison (Jahr) ----------
+// Stammdaten (Stände, Völker, Zuchtbuch, Einheiten, Zuchtplan) gelten über alle Jahre; Einträge und Serien gehören über ihr Datum zu einer Saison.
+const SZ = () => state.saison || year;
+const inSZ = iso => String(iso||"").startsWith(SZ());
+const lastOfS = (vid,typ) => entriesOf(vid).find(e=>e.typ===typ && inSZ(e.datum));
+function saisonJahre(){
+  const j=new Set([year]);
+  for(const e of state.eintraege) if(e.datum) j.add(e.datum.slice(0,4));
+  for(const x of state.serien) if(x.umlarvtag) j.add(x.umlarvtag.slice(0,4));
+  return [...j].filter(x=>/^\d{4}$/.test(x)).sort().reverse();
+}
+
+// ---------- Durchsichts-Erinnerungen ----------
+// Saison 25. April – 15. Juli: höchstens 10 Tage zwischen Durchsichten. Sonst 21 Tage, Winterruhe Nov–Feb (erste Durchsicht ab 1. März).
+const SAISON = {von:"04-25", bis:"07-15", tage:10, sonst:21};
+const addDays = (iso,n) => { const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+const inSaison = iso => { const md=iso.slice(5); return md>=SAISON.von && md<=SAISON.bis; };
+const isWinter = iso => { const m=+iso.slice(5,7); return m>=11 || m<=2; };
+function afterWinter(iso){ if(!isWinter(iso)) return iso; const m=+iso.slice(5,7), y=+iso.slice(0,4); return `${m>=11?y+1:y}-03-01`; }
+function intervalDue(last){
+  const d10 = addDays(last, SAISON.tage);
+  if(inSaison(last) || inSaison(d10)) return d10;
+  let due = addDays(last, SAISON.sonst);
+  const start = `${last.slice(0,4)}-${SAISON.von}`;
+  if(last < start && due > start) due = start;   // Saisonbeginn nicht verpassen
+  return afterWinter(due);
+}
+function nextDue(v){
+  if(v.status==="aufgelöst") return null;
+  const d = lastOf(v.id,"durchsicht");
+  const today = todayISO();
+  // In der Winterruhe nichts als überfällig melden: alles Fällige rückt auf den 1. März
+  const fix = due => (due < today && isWinter(today)) ? afterWinter(today) : due;
+  if(!d) return {due: afterWinter(today), first:true};
+  if(d.naechste && d.naechste > d.datum) return {due:fix(d.naechste), manual:true, last:d.datum};
+  return {due:fix(intervalDue(d.datum)), last:d.datum};
+}
+const daysUntil = iso => -daysSince(iso);
+function dueText(n){
+  const t=daysUntil(n.due);
+  if(t<0) return [`bad`, `${-t===1?"1 Tag":-t+" Tage"} überfällig`];
+  if(t===0) return [`warn`, `heute fällig`];
+  if(t===1) return [`warn`, `morgen fällig`];
+  if(t<=3) return [`warn`, `in ${t} Tagen fällig`];
+  return [`mut`, `am ${fmtDate(n.due)}`];
+}
+
+// ---------- Rendern ----------
+function render(){
+  document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(state.volkId ? b.dataset.tab==="voelker" : b.dataset.tab===state.tab)));
+  renderSeason();
+  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : "+ Eintrag";
+  const v = $("#view");
+  if(!state.loaded){ v.innerHTML = `<div class="status">Stockkarten werden geladen …</div>`; return; }
+  let html = state.note ? `<div class="status ${state.mode!=="db"?"warn":""}">${esc(state.note)}</div>` : "";
+  if(state.tab==="voelker" && !state.volkId && IDB.db && state.voelker.length && (!state.lastBackup || daysSince(state.lastBackup)>30))
+    html += `<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${state.lastBackup?`Letzte Datensicherung vor ${daysSince(state.lastBackup)} Tagen.`:"Noch keine Datensicherung."} Deine Daten liegen nur in diesem Browser.</span><button class="btn" data-act="backup">Jetzt sichern</button></div>`;
+  if(SZ()!==year) html += `<div class="status past"><span>Du siehst die Saison <strong>${esc(SZ())}</strong>. Völker, Stände, Zuchtbuch und Einheiten sind dieselben, Einträge und Serien zeigen dieses Jahr.</span><button class="btn" data-act="saison-heute">Zur Saison ${year}</button></div>`;
+  if(state.volkId && state.voelker.some(x=>x.id===state.volkId)) html += viewDetail(state.volkId);
+  else { state.volkId=null; html += ({voelker:viewVoelker,varroa:viewVarroa,zucht:viewZucht,zuchtbuch:viewZuchtbuch,begattung:viewEinheiten,chronik:viewChronik,bestandsbuch:viewBestand,ernte:viewErnte})[state.tab](); }
+  v.innerHTML = html;
+  const tb = v.querySelector(".tlbox[data-x]"); if(tb) tb.scrollLeft = +tb.dataset.x;
+}
+function renderSeason(){
+  const aktiv = state.voelker.filter(v=>v.status!=="aufgelöst").length;
+  const ein = state.eintraege.filter(e=>inSZ(e.datum));
+  const sel=$("#saison"); if(sel){ const js=saisonJahre(); if(!js.includes(SZ())) js.unshift(SZ()); sel.innerHTML=js.map(j=>`<option ${j===SZ()?"selected":""}>${j}</option>`).join(""); }
+  const kg = ein.filter(e=>e.typ==="ernte").reduce((s,e)=>s+(num(e.kg)||0),0);
+  const ds = ein.filter(e=>e.typ==="durchsicht").length;
+  const beh = ein.filter(e=>e.typ==="behandlung").length;
+  $("#season").innerHTML = `<span><b>${state.staende.length}</b>Stände</span><span><b>${aktiv}</b>Völker</span><span><b>${ds}</b>Durchsichten</span><span><b>${fmtNum(kg)}</b>kg Honig</span><span><b>${beh}</b>Behandlungen</span>`;
+}
+const exChip = o => o.beispiel ? `<span class="chip ex">Beispiel</span>` : "";
+
+function volkCard(v){
+  const qc = queenColor(v.koeniginJahr); const d = lastOf(v.id,"durchsicht"); const vr = varroaRate(lastOfS(v.id,"varroa"));
+  const seit = arrivedAt(v);
+  return `<button class="card" data-act="open" data-id="${esc(v.id)}" type="button">
+    <div class="head"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""}" style="--q-c:${qc?qc[1]:"var(--line)"}" title="${qc?"Königin "+esc(v.koeniginJahr)+", "+qc[0]:"Königin unbekannt"}">${esc(String(v.koeniginJahr||"?").slice(-2))}</div>
+    <div style="min-width:0"><div class="name">${esc(v.name)}</div><div class="sub">${esc(v.beute||"Beute ?")}${v.rasse?" · "+esc(v.rasse):""}${seit?" · hier seit "+fmtDate(seit):""}</div></div></div>
+    <dl class="kv">
+      <div><dt>Letzte Durchsicht</dt><dd>${d?fmtDate(d.datum):"–"}</dd></div>
+      <div><dt>Brutwaben</dt><dd>${esc(d?.brutwaben||"–")}</dd></div>
+      <div><dt>Nächste Durchsicht</dt><dd>${(()=>{const n=nextDue(v); return n?fmtDate(n.due):"–";})()}</dd></div>
+      <div><dt>Varroa</dt><dd>${vr?fmtNum(vr.v)+" "+esc(vr.unit):"–"}</dd></div>
+    </dl>
+    <div class="chips">${flags(v).map(([c,t])=>`<span class="chip ${c}">${esc(t)}</span>`).join("")}${exChip(v)}</div>
+  </button>`;
+}
+function viewVoelker(){
+  const S = sortedStaende();
+  const hasV = state.voelker.length>0;
+  let h = `<div class="row"><h2>Bienenstände</h2><span class="spacer"></span>
+    ${state.voelker.some(v=>v.beispiel)||state.staende.some(s=>s.beispiel)?`<button class="btn ghost" data-act="clear-examples">Beispiele entfernen</button>`:""}
+    ${hasV&&S.length?`<button class="btn" data-act="umzug">Umziehen / Wandern</button>`:""}
+    ${state.voelker.length>1?`<button class="btn" data-act="batch">Mehrere behandeln / füttern</button>`:""}
+    <button class="btn" data-act="new-stand">+ Stand</button><button class="btn" data-act="new-volk">+ Volk</button></div>`;
+  if(!hasV && !S.length) return h + `<div class="empty"><h3>Noch keine Stände und Völker</h3><p>Lege zuerst deine Bienenstände an, feste Stände und Wanderstände. Dann bekommt jedes Volk eine Stockkarte und einen Stand. Durchsichten, Varroa, Behandlungen, Fütterung, Ernte und Wanderungen hältst du danach pro Volk fest.</p><div class="row"><button class="btn primary" data-act="new-stand">Ersten Stand anlegen</button><button class="btn" data-act="load-examples">Mit Beispieldaten ausprobieren</button><label class="btn" style="position:relative">Sicherung einlesen<input type="file" id="restore-file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div></div>`;
+  const ohne = state.voelker.filter(v=>!standById(v.standId));
+  const groups = [...S.map(s=>({s, vs: state.voelker.filter(v=>v.standId===s.id)}))];
+  if(ohne.length) groups.push({s:null, vs:ohne});
+  const statsOf = g => { const aktiv=g.vs.filter(v=>v.status!=="aufgelöst"); return { aktiv, bad: aktiv.filter(v=>flags(v).some(f=>f[0]==="bad")).length,
+    kg: state.eintraege.filter(e=>e.typ==="ernte" && inSZ(e.datum) && (g.s ? e.standId===g.s.id : !standById(e.standId))).reduce((a,e)=>a+(num(e.kg)||0),0) }; };
+  const key = g => g.s ? g.s.id : "ohne";
+  if(state.stand!=="alle" && !groups.some(g=>key(g)===state.stand)) state.stand="alle";
+  h += reminderPanel();
+  h += `<div class="stands">${groups.map(g=>{ const st=statsOf(g); const w=g.s?.art==="wander";
+    return `<button class="stand" type="button" data-act="stand-filter" data-id="${esc(key(g))}" aria-pressed="${state.stand===key(g)}">
+      <span class="sn"><span class="shex ${w?"wander":""}" aria-hidden="true"></span>${esc(g.s?g.s.name:"Ohne Stand")}</span>
+      <span class="meta"><span><b>${st.aktiv.length}</b>Völker</span>${st.kg?`<span><b>${fmtNum(st.kg)}</b>kg ${SZ()}</span>`:""}${st.bad?`<span style="color:var(--bad)"><b style="color:inherit">${st.bad}</b>brauchen Blick</span>`:""}</span>
+      ${w||g.s?.tracht?`<span class="chips">${w?`<span class="chip wander">Wanderstand</span>`:""}${g.s?.tracht?`<span class="chip mut">${esc(g.s.tracht)}</span>`:""}</span>`:""}
+    </button>`;}).join("")}</div>`;
+  const shown = state.stand==="alle" ? groups : groups.filter(g=>key(g)===state.stand);
+  if(state.stand!=="alle") h += `<div class="row"><button class="btn ghost" data-act="stand-filter" data-id="alle">← Alle Stände zeigen</button></div>`;
+  h += shown.map(g=>{ const w=g.s?.art==="wander";
+    return `<section class="group"><div class="group-head"><h3><span class="shex ${w?"wander":""}" aria-hidden="true"></span>${esc(g.s?g.s.name:"Ohne Stand")}</h3>
+      <span class="sub">${g.s?esc([w?"Wanderstand":"fester Stand", g.s.ort, g.s.tracht?"Tracht: "+g.s.tracht:""].filter(Boolean).join(" · ")):"Diesen Völkern ist noch kein Stand zugeordnet."}</span>${g.s?exChip(g.s):""}
+      <span class="spacer"></span>${g.s?`<button class="btn ghost" data-act="umzug-to" data-id="${esc(g.s.id)}">Völker hierher holen</button><button class="btn ghost" data-act="edit-stand" data-id="${esc(g.s.id)}">Stand bearbeiten</button>`:""}</div>
+      ${g.vs.length?`<div class="grid">${[...g.vs].sort(byName).map(volkCard).join("")}</div>`:`<p class="sub" style="margin:0">Hier stehen gerade keine Völker.</p>`}
+    </section>`;}).join("");
+  h += `<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><span class="sub" style="max-width:60ch">Alle Daten liegen nur in diesem Browser auf diesem Gerät. Sichere regelmäßig, damit nichts verloren geht und um sie auf ein anderes Gerät zu übertragen. Letzte Sicherung: ${state.lastBackup?fmtDate(state.lastBackup):"noch nie"}.</span><span class="spacer"></span>
+    <button class="btn" data-act="backup">Datensicherung speichern</button><label class="btn" style="position:relative">Sicherung einlesen<input type="file" id="restore-file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>`;
+  return h;
+}
+
+function describe(e){
+  const f=[];
+  switch(e.typ){
+    case "durchsicht":
+      if(e.koenigin) f.push("Königin "+(e.koenigin==="ja"?"gesehen":"nicht gesehen"));
+      if(e.stifte) f.push("Stifte "+e.stifte);
+      if(e.brutwaben) f.push(e.brutwaben+" Brutwaben");
+      if(e.besetzt) f.push(e.besetzt+" Waben besetzt");
+      if(e.zargen) f.push(e.zargen+" Zargen");
+      if(e.futter) f.push("Futter "+e.futter);
+      if(e.sanftmut) f.push("Sanftmut "+e.sanftmut);
+      if(e.wabensitz) f.push("Wabensitz "+e.wabensitz);
+      if(e.schwarm && e.schwarm!=="keine") f.push("Schwarmzellen: "+e.schwarm);
+      break;
+    case "varroa": { const r=varroaRate(e); f.push(e.methode||""); if(e.methode==="Gemülldiagnose") f.push(`${e.milben||"?"} Milben in ${e.tage||"?"} Tagen`); if(r) f.push("= "+fmtNum(r.v)+" "+r.unit); break; }
+    case "behandlung": f.push(e.mittel||""); if(e.menge) f.push(e.menge+" "+(e.einheit||"")); if(e.charge) f.push("Charge "+e.charge); if(e.ende) f.push("bis "+fmtDate(e.ende)); break;
+    case "fuetterung": f.push(e.futterart||""); if(e.kg) f.push(e.kg+" kg"); break;
+    case "wanderung": f.push(standName(e.vonStandId,e.vonName)+" → "+standName(e.nachStandId,e.nachName)); break;
+    case "ernte": f.push(e.sorte||"Honig"); if(e.kg) f.push(e.kg+" kg"); if(e.wasser) f.push(e.wasser+" % Wasser"); break;
+  }
+  return f.filter(Boolean).join(" · ");
+}
+function evItem(e, withVolk){
+  const lv = e.typ==="varroa" ? varroaLevel(varroaRate(e)) : null;
+  return `<div class="ev t-${esc(e.typ)}">
+    <div class="when">${fmtDate(e.datum)}${withVolk?` · ${esc(volkName(e.volkId))}`:""}</div>
+    <div class="what"><strong>${esc(TYPES[e.typ]?.label||e.typ)}</strong>${lv?`<span class="chip ${lv}">${lv==="bad"?"hoch":lv==="warn"?"beobachten":"niedrig"}</span>`:""}${exChip(e)}
+      <span class="acts"><button class="btn ghost" data-act="edit-entry" data-id="${esc(e.id)}">Bearbeiten</button></span></div>
+    <div class="body">${Array.isArray(e.arbeiten)&&e.arbeiten.length?`<div class="chips" style="margin:2px 0 4px">${e.arbeiten.map(a=>`<span class="chip serie">${esc(a)}</span>`).join("")}</div>`:""}<div class="facts">${esc(describe(e))}</div>${e.notiz?`<div>${esc(e.notiz)}</div>`:""}
+    ${Array.isArray(e.fotos)&&e.fotos.length?`<div class="thumbs">${e.fotos.map(id=>`<button type="button" class="thumb" data-act="photo" data-id="${esc(id)}" aria-label="Foto vergrößern"><img src="${fotoUrl(id)}" alt="Foto vom ${fmtDate(e.datum)}" loading="lazy"></button>`).join("")}</div>`:""}</div>
+  </div>`;
+}
+
+function viewDetail(vid){
+  const v = state.voelker.find(x=>x.id===vid); const qc=queenColor(v.koeniginJahr); const allE=entriesOf(vid);
+  const list = state.alleJahre ? allE : allE.filter(e=>inSZ(e.datum)); const andere = allE.length - allE.filter(e=>inSZ(e.datum)).length;
+  const kg = allE.filter(e=>e.typ==="ernte" && inSZ(e.datum)).reduce((s,e)=>s+(num(e.kg)||0),0);
+  const jahresKg = {}; allE.filter(e=>e.typ==="ernte").forEach(e=>{const y=(e.datum||"").slice(0,4); jahresKg[y]=(jahresKg[y]||0)+(num(e.kg)||0);});
+  return `<div class="row"><button class="btn ghost" data-act="back">← Alle Völker</button></div>
+  <div class="detail">
+    <section class="panel">
+      <div class="head row" style="flex-wrap:nowrap"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""}" style="--q-c:${qc?qc[1]:"var(--line)"}">${esc(String(v.koeniginJahr||"?").slice(-2))}</div>
+      <div style="min-width:0"><h2>${esc(v.name)}</h2><div class="sub">${esc(standName(v.standId))}${arrivedAt(v)?" · seit "+fmtDate(arrivedAt(v)):""}</div></div></div>
+      <dl class="kv">
+        <div><dt>Beute</dt><dd>${esc(v.beute||"–")}</dd></div>
+        <div><dt>Rasse</dt><dd>${esc(v.rasse||"–")}</dd></div>
+        <div><dt>Königin</dt><dd>${esc(v.koeniginJahr||"–")}${qc?" · "+qc[0]:""}</dd></div>
+        <div><dt>Herkunft</dt><dd>${esc(v.herkunft||"–")}</dd></div>
+        <div><dt>Gebildet</dt><dd>${fmtDate(v.gebildet)}</dd></div>
+        <div><dt>Nächste Durchsicht</dt><dd>${(()=>{const n=nextDue(v); return n?fmtDate(n.due)+(n.manual?" (geplant)":""):"–";})()}</dd></div>
+        ${(()=>{const q=state.koeniginnen.find(k=>k.volkId===v.id && k.status==="im Volk"); return q?`<div><dt>Zuchtbuch</dt><dd><button class="btn ghost" style="padding:0;font:inherit;color:var(--accent)" data-act="edit-queen" data-id="${esc(q.id)}">${esc(q.nr)}</button></dd></div>`:"";})()}
+        <div><dt>Honig ${SZ()}</dt><dd>${fmtNum(kg)} kg</dd></div>
+        ${Object.keys(jahresKg).length>1?`<div><dt>Honig je Jahr</dt><dd>${Object.entries(jahresKg).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,k])=>`${y}: ${fmtNum(k)}`).join(" · ")}</dd></div>`:""}
+      </dl>
+      <div class="chips">${flags(v).map(([c,t])=>`<span class="chip ${c}">${esc(t)}</span>`).join("")}${exChip(v)}</div>
+      ${v.notiz?`<p style="margin:0">${esc(v.notiz)}</p>`:""}
+      <div class="row"><button class="btn primary" data-act="new-entry" data-id="${esc(v.id)}">+ Eintrag</button><button class="btn" data-act="umzug-volk" data-id="${esc(v.id)}">Umziehen</button><button class="btn" data-act="edit-volk" data-id="${esc(v.id)}">Volk bearbeiten</button></div>
+    </section>
+    <section class="panel"><div class="row"><h3>Verlauf ${state.alleJahre?"(alle Jahre)":SZ()}</h3><span class="spacer"></span>${andere?`<button class="btn ghost" data-act="alle-jahre">${state.alleJahre?"Nur "+SZ()+" zeigen":`Andere Jahre (${andere}) einblenden`}</button>`:""}</div>
+      ${list.length?`<div class="timeline">${list.map(e=>evItem(e,false)).join("")}</div>`:`<p class="sub" style="margin:0">Keine Einträge in ${SZ()}. Starte mit einer Durchsicht.</p>`}
+    </section>
+  </div>`;
+}
+
+// ---------- Varroa-Übersicht ----------
+function varroaInfo(v){
+  const counts = entriesOf(v.id).filter(e=>e.typ==="varroa" && inSZ(e.datum)).map(e=>({e, r:varroaRate(e)})).filter(x=>x.r);
+  const last = counts[0];
+  const prev = last ? counts.slice(1).find(x=>x.r.unit===last.r.unit) : null;
+  const beh = lastOfS(v.id,"behandlung");
+  const age = last ? daysSince(last.e.datum) : null;
+  const lv = last ? varroaLevel(last.r) : null;
+  const treatedSince = !!(beh && last && (beh.datum||"") >= (last.e.datum||""));
+  const stale = !last || age > 30;
+  // Rang: hoch & unbehandelt, hoch & behandelt, beobachten, keine/alte Zählung, niedrig
+  const rank = lv==="bad" ? (treatedSince?1:0) : lv==="warn" ? (treatedSince?3:2) : stale ? 4 : 5;
+  const series = last ? counts.filter(x=>x.r.unit===last.r.unit).slice(0,8).reverse() : [];
+  return {v, last, prev, beh, age, lv, treatedSince, stale, rank, series};
+}
+function sparkline(info){
+  const pts = info.series; if(pts.length<2) return `<span class="sub">–</span>`;
+  const W=96,H=28,P=3;
+  const max = Math.max(...pts.map(p=>Math.max(p.r.thr,p.r.v)))*1.1;
+  const x = i => P + i*(W-2*P)/(pts.length-1), y = val => H-P - (val/max)*(H-2*P);
+  const d = pts.map((p,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(p.r.v).toFixed(1)}`).join("");
+  const c = info.lv==="bad"?"var(--bad)":info.lv==="warn"?"var(--warn)":"var(--ok)";
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf der letzten ${pts.length} Zählungen">
+    <path d="${pts.map((p,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(p.r.thr).toFixed(1)}`).join("")}" fill="none" stroke="var(--bad)" stroke-width="1" stroke-dasharray="2 3" opacity=".55"/>
+    <path d="${d}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle cx="${x(pts.length-1).toFixed(1)}" cy="${y(pts[pts.length-1].r.v).toFixed(1)}" r="3" fill="${c}"/></svg>`;
+}
+function viewVarroa(){
+  const S = sortedStaende();
+  if(state.vstand!=="alle" && state.vstand!=="ohne" && !standById(state.vstand)) state.vstand="alle";
+  const all = state.voelker.filter(v=>v.status!=="aufgelöst")
+    .filter(v=> state.vstand==="alle" ? true : state.vstand==="ohne" ? !standById(v.standId) : v.standId===state.vstand)
+    .map(varroaInfo);
+  const groups = {bad:all.filter(i=>i.lv==="bad"), warn:all.filter(i=>i.lv==="warn"), ok:all.filter(i=>i.lv==="ok"&&!i.stale), none:all.filter(i=>!i.last || (i.stale && i.lv==="ok"))};
+  const vf = state.vfilter||"alle";
+  const rows = (vf==="alle"?all:groups[vf]).sort((a,b)=>a.rank-b.rank || (b.last?.r.v||0)-(a.last?.r.v||0) || byName(a.v,b.v));
+  for(const id of [...state.vsel]) if(!state.voelker.some(v=>v.id===id)) state.vsel.delete(id);
+  const urgent = all.filter(i=>i.lv==="bad" && !i.treatedSince).map(i=>i.v.id);
+  const tile = (k,label,c) => `<button type="button" data-act="vfilter" data-id="${k}" aria-pressed="${vf===k}" style="--c:${c}"><b>${groups[k].length}</b><span>${label}</span></button>`;
+  let h = `<div class="row"><h2>Varroa-Übersicht</h2><span class="spacer"></span>
+    <label class="sub" for="vstand">Stand</label><select id="vstand" style="width:auto">${`<option value="alle">Alle Stände</option>`+S.map(s=>`<option value="${esc(s.id)}" ${state.vstand===s.id?"selected":""}>${esc(s.name)}</option>`).join("")+(state.voelker.some(v=>!standById(v.standId))?`<option value="ohne" ${state.vstand==="ohne"?"selected":""}>Ohne Stand</option>`:"")}</select></div>
+  <div class="vsum">${tile("bad","hoch","var(--bad)")}${tile("warn","beobachten","var(--warn)")}${tile("ok","niedrig","var(--ok)")}${tile("none","ohne aktuelle Zählung","var(--muted)")}</div>
+  <p class="sub" style="margin:0;max-width:70ch">Sortiert nach Dringlichkeit: zuerst hoher Befall ohne Behandlung seit der Zählung. Eine Zählung gilt nach 30 Tagen als veraltet. Behandlungsschwelle im natürlichen Milbenfall (Milben pro Tag) nach Monat der Zählung: ${schwellenText()}. „Beobachten“ gilt ab der halben Schwelle. Bei Puderzucker oder Auswaschung: ab 1 % beobachten, ab 3 % behandeln. Die gestrichelte Linie im Verlauf ist die Schwelle zum Zeitpunkt der jeweiligen Zählung.</p>
+  <div class="row">${urgent.length?`<button class="btn primary" data-act="treat-urgent">${urgent.length===1?"1 dringendes Volk":urgent.length+" dringende Völker"} behandeln</button>`:""}
+    <button class="btn" data-act="treat-selected" id="treat-sel" ${state.vsel.size?"":"disabled"}>${state.vsel.size?`Auswahl behandeln (${state.vsel.size})`:"Völker anhaken zum Behandeln"}</button>
+    ${vf!=="alle"?`<button class="btn ghost" data-act="vfilter" data-id="alle">Alle zeigen</button>`:""}</div>`;
+  if(!all.length) return h + `<div class="empty"><p>Hier erscheinen deine Völker mit dem zuletzt gezählten Befall. Lege zuerst Völker an und trage eine Varroa-Kontrolle ein.</p></div>`;
+  if(!rows.length) return h + `<div class="empty"><p>Keine Völker in dieser Gruppe.</p></div>`;
+  h += `<div class="tablebox"><table class="vt"><thead><tr><th><span class="sr" style="position:absolute;left:-9999px">Auswahl</span></th><th>Volk</th><th class="num">Befall</th><th>Verlauf</th><th>Trend</th><th>Gezählt</th><th>Letzte Behandlung</th><th></th></tr></thead><tbody>
+  ${rows.map(i=>{
+    const lvcls = i.lv && !(i.stale && i.lv==="ok") ? i.lv : "none";
+    let trend="–", tc="";
+    if(i.prev){ const dlt=i.last.r.v-i.prev.r.v; const rel = i.prev.r.v ? dlt/i.prev.r.v : (dlt>0?1:0);
+      if(Math.abs(rel)<0.15){ trend="→ gleich"; } else if(dlt>0){ trend="↑ "+fmtNum(dlt)+" mehr"; tc="up"; } else { trend="↓ "+fmtNum(-dlt)+" weniger"; tc="down"; } }
+    const chips = [];
+    if(i.lv==="bad") chips.push(i.treatedSince?["warn","behandelt, Kontrolle nötig"]:["bad","behandeln"]);
+    else if(i.lv==="warn") chips.push(["warn","beobachten"]);
+    if(i.last && i.stale) chips.push(["mut",`vor ${i.age} Tagen`]);
+    if(!i.last) chips.push(["mut","noch nie gezählt"]);
+    return `<tr class="lv-${lvcls}">
+      <td><input type="checkbox" name="vsel" value="${esc(i.v.id)}" ${state.vsel.has(i.v.id)?"checked":""} aria-label="${esc(i.v.name)} auswählen"></td>
+      <td><button class="btn ghost" style="padding:0;font-weight:600;color:var(--ink)" data-act="open" data-id="${esc(i.v.id)}">${esc(i.v.name)}</button><div class="sub">${esc(standName(i.v.standId))}</div></td>
+      <td class="num"><div class="val">${i.last?fmtNum(i.last.r.v)+" "+esc(i.last.r.unit):"–"}</div>${i.last?`<div class="sub">Schwelle ${fmtNum(i.last.r.thr)}${i.last.r.unit==="Milben/Tag"?" ("+MONATE[parseInt(i.last.e.datum.slice(5,7),10)-1]+")":" %"}</div>`:""}<div class="chips" style="justify-content:flex-end;margin-top:3px">${chips.map(([c,t])=>`<span class="chip ${c}">${esc(t)}</span>`).join("")}</div></td>
+      <td>${sparkline(i)}</td>
+      <td><span class="trend ${tc}">${trend}</span></td>
+      <td class="val">${i.last?fmtDate(i.last.e.datum):"–"}<div class="sub">${i.last?esc(i.last.e.methode||""):""}</div></td>
+      <td>${i.beh?`<span class="val">${fmtDate(i.beh.datum)}</span><div class="sub">${esc(i.beh.mittel||"")}</div>`:`<span class="sub">keine</span>`}</td>
+      <td><button class="btn ghost" data-act="count" data-id="${esc(i.v.id)}">+ Zählung</button></td>
+    </tr>`;}).join("")}
+  </tbody></table></div>`;
+  return h;
+}
+
+function viewChronik(){
+  const types=["alle",...Object.keys(TYPES)];
+  const list=[...state.eintraege].filter(e=>inSZ(e.datum) && (state.filter==="alle"||e.typ===state.filter)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  return `<div class="row"><h2>Chronik ${SZ()}</h2></div>
+  <div class="filters">${types.map(t=>`<button data-act="filter" data-id="${t}" aria-pressed="${state.filter===t}">${t==="alle"?"Alle":TYPES[t].label}</button>`).join("")}</div>
+  ${list.length?`<div class="panel"><div class="timeline">${list.map(e=>evItem(e,true)).join("")}</div></div>`:`<div class="empty"><p>Keine Einträge in dieser Auswahl.</p></div>`}`;
+}
+
+function viewBestand(){
+  const list=state.eintraege.filter(e=>e.typ==="behandlung" && inSZ(e.datum)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  return `<div class="row"><h2>Bestandsbuch ${SZ()}</h2><span class="spacer"></span><button class="btn" data-act="csv-bestand" ${list.length?"":"disabled"}>Als CSV speichern</button></div>
+  <p class="sub" style="margin:0;max-width:65ch">Alle Anwendungen von Tierarzneimitteln, wie sie für das Bestandsbuch festgehalten werden müssen: Datum, Volk, Mittel, Menge, Chargennummer, Wartezeit und wer behandelt hat.</p>
+  ${list.length?`<div class="tablebox"><table><thead><tr><th>Beginn</th><th>Ende</th><th>Volk</th><th>Mittel</th><th class="num">Menge</th><th>Charge</th><th>Wartezeit</th><th>Anwender</th></tr></thead><tbody>
+  ${list.map(e=>`<tr><td>${fmtDate(e.datum)}</td><td>${fmtDate(e.ende)}</td><td>${esc(volkName(e.volkId))}</td><td>${esc(e.mittel)} ${exChip(e)}</td><td class="num">${esc(e.menge||"")} ${esc(e.einheit||"")}</td><td>${esc(e.charge||"–")}</td><td>${esc(e.wartezeit||"–")}</td><td>${esc(e.anwender||"–")}</td></tr>`).join("")}
+  </tbody></table></div>`:`<div class="empty"><p>Noch keine Behandlungen erfasst. Lege bei einem Volk einen Eintrag vom Typ „Behandlung“ an.</p></div>`}`;
+}
+
+function viewErnte(){
+  const alle=state.eintraege.filter(e=>e.typ==="ernte");
+  const list=alle.filter(e=>inSZ(e.datum)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  const byYear={}; alle.forEach(e=>{const y=(e.datum||"").slice(0,4); byYear[y]=(byYear[y]||0)+(num(e.kg)||0);});
+  return `<div class="row"><h2>Ernte ${SZ()}</h2><span class="spacer"></span><button class="btn" data-act="csv-ernte" ${list.length?"":"disabled"}>Als CSV speichern</button></div>
+  ${Object.keys(byYear).length?`<div class="season">${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,kg])=>`<span ${y===SZ()?'style="color:var(--ink)"':""}><b>${fmtNum(kg)}</b>kg in ${esc(y)}</span>`).join("")}</div>`:""}
+  ${list.length?`<div class="tablebox"><table><thead><tr><th>Datum</th><th>Volk</th><th>Stand</th><th>Sorte</th><th class="num">kg</th><th class="num">Wasser %</th><th>Notiz</th></tr></thead><tbody>
+  ${list.map(e=>`<tr><td>${fmtDate(e.datum)}</td><td>${esc(volkName(e.volkId))}</td><td>${esc(standName(e.standId))}</td><td>${esc(e.sorte||"–")} ${exChip(e)}</td><td class="num">${fmtNum(num(e.kg))}</td><td class="num">${fmtNum(num(e.wasser))}</td><td>${esc(e.notiz||"")}</td></tr>`).join("")}
+  </tbody></table></div>`:`<div class="empty"><p>Noch keine Ernte erfasst. Schleuderst du, lege beim Volk einen Eintrag vom Typ „Ernte“ an.</p></div>`}`;
+}
+
+// ---------- Formulare ----------
+function opts(list, val, empty=true){ return (empty?`<option value="">–</option>`:"")+list.map(o=>`<option ${o===val?"selected":""}>${esc(o)}</option>`).join(""); }
+function seg(name, list, val){ return `<div class="seg">${list.map(([v,l])=>`<label><input type="radio" name="${name}" value="${esc(v)}" ${v===val?"checked":""}>${esc(l)}</label>`).join("")}</div>`; }
+const F = (label, inner, cls="") => `<div class="field ${cls}"><span class="lab">${label}</span>${inner}</div>`;
+const inp = (name, val, attrs="") => `<input id="f-${name}" name="${name}" value="${esc(val??"")}" ${attrs}>`;
+
+function entryFields(typ, e){
+  switch(typ){
+    case "durchsicht": return [
+      F("Arbeiten (Schnellauswahl)",`<div class="seg arb">${(()=>{ const sel=Array.isArray(e.arbeiten)?e.arbeiten:[]; const list=arbeitenSorted(); for(const a of sel) if(!list.includes(a)) list.push(a);
+        return list.map(a=>`<label><input type="checkbox" name="arbeiten" value="${esc(a)}" ${sel.includes(a)?"checked":""}>${esc(a)}</label>`).join(""); })()}</div>
+        <div class="row" style="margin-top:4px"><input id="f-arbneu" placeholder="Andere Arbeit hinzufügen" style="flex:1;min-width:0"><button class="btn" type="button" data-act="arb-add">Hinzufügen</button></div>`,"full"),
+      F("Königin gesehen", seg("koenigin",[["ja","ja"],["nein","nein"]],e.koenigin)),
+      F("Stifte / Eier", seg("stifte",[["ja","ja"],["nein","nein"]],e.stifte)),
+      F("Brutwaben", inp("brutwaben",e.brutwaben,'type="number" min="0" step="1" inputmode="numeric"')),
+      F("Waben besetzt", inp("besetzt",e.besetzt,'type="number" min="0" step="1" inputmode="numeric"')),
+      F("Zargen", inp("zargen",e.zargen,'type="number" min="0" step="1" inputmode="numeric"')),
+      F("Futter", seg("futter",[["knapp","knapp"],["ausreichend","ausreichend"],["reichlich","reichlich"]],e.futter)),
+      F("Sanftmut (4 = sehr sanft)", seg("sanftmut",[["1","1"],["2","2"],["3","3"],["4","4"]],e.sanftmut)),
+      F("Wabensitz (4 = sehr ruhig)", seg("wabensitz",[["1","1"],["2","2"],["3","3"],["4","4"]],e.wabensitz)),
+      F("Schwarmzellen", seg("schwarm",[["keine","keine"],["Spielnäpfchen","Spielnäpfchen"],["bestiftet","bestiftet"],["verdeckelt","verdeckelt"]],e.schwarm||"keine"),"full"),
+      F("Nächste Durchsicht (optional)", inp("naechste",e.naechste,'type="date"')+`<span class="hint">Leer lassen = automatisch: vom 25. April bis 15. Juli nach ${SAISON.tage} Tagen, sonst nach ${SAISON.sonst} Tagen.</span>`,"full")];
+    case "varroa": return [
+      F("Methode", `<select id="f-methode" name="methode">${opts(["Gemülldiagnose","Puderzucker","Auswaschung"],e.methode||"Gemülldiagnose",false)}</select>`,"full"),
+      F("Milben gezählt", inp("milben",e.milben,'type="number" min="0" inputmode="numeric"')),
+      F("Tage Windel", inp("tage",e.tage||"3",'type="number" min="1" inputmode="numeric"')),
+      F("Befall in % (Puderzucker/Auswaschung)", inp("befall",e.befall,'type="number" min="0" step="0.1" inputmode="decimal"'),"full"),
+      `<p class="hint field full" style="margin:0">Behandlungsschwelle natürlicher Milbenfall pro Tag: ${schwellenText()}. Bei Puderzucker oder Auswaschung ab 3 % behandeln.</p>`];
+    case "behandlung": return [
+      F("Mittel", `<select id="f-mittel" name="mittel">${opts(MITTEL,e.mittel)}</select>`,"full"),
+      F("Menge", inp("menge",e.menge,'inputmode="decimal"')),
+      F("Einheit", `<select id="f-einheit" name="einheit">${opts(["ml","g","Streifen","Waben"],e.einheit||"ml",false)}</select>`),
+      F("Ende der Behandlung", inp("ende",e.ende,'type="date"')),
+      F("Chargennummer", inp("charge",e.charge)),
+      F("Wartezeit", inp("wartezeit",e.wartezeit??"0 Tage")),
+      F("Angewendet von", inp("anwender",e.anwender))];
+    case "fuetterung": return [
+      F("Futter", `<select id="f-futterart" name="futterart">${opts(FUTTER,e.futterart)}</select>`),
+      F("Menge in kg", inp("kg",e.kg,'type="number" min="0" step="0.1" inputmode="decimal"'))];
+    case "ernte": return [
+      F("Sorte / Tracht", inp("sorte",e.sorte,'list="sorten"')+`<datalist id="sorten">${SORTEN.map(s=>`<option value="${esc(s)}">`).join("")}</datalist>`),
+      F("Menge in kg", inp("kg",e.kg,'type="number" min="0" step="0.1" inputmode="decimal"')),
+      F("Wassergehalt %", inp("wasser",e.wasser,'type="number" min="10" max="25" step="0.1" inputmode="decimal"')),
+      F("Honigräume", inp("honigraeume",e.honigraeume,'type="number" min="0" inputmode="numeric"'))];
+    default: return [];
+  }
+}
+
+let modalCtx=null;
+// discard=true: neu hochgeladene, nicht gespeicherte Fotos wieder entfernen
+function closeModal(discard=true){
+  if(discard && modalCtx?.newUploads?.length) dropFotos(modalCtx.newUploads);
+  $("#modal-root").innerHTML=""; modalCtx=null;
+}
+function dropFotos(ids){ if(!store.assets) return; (async()=>{ for(const id of ids){ try{ await store.assets.delete(id); }catch(e){} } })(); }
+
+// ---------- Fotos ----------
+async function shrink(file){
+  try{
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1, 1600/Math.max(bmp.width,bmp.height));
+    const c = document.createElement("canvas"); c.width=Math.round(bmp.width*s); c.height=Math.round(bmp.height*s);
+    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height); bmp.close&&bmp.close();
+    const b = await new Promise(r=>c.toBlob(r,"image/jpeg",0.82));
+    return b || file;
+  }catch(e){ return file; }
+}
+function photoField(){
+  if(!modalCtx) return "";
+  if(!store.assets) return `<span class="hint">${state.mode==="db"?"Fotos werden vorbereitet …":"Fotos sind in diesem Browser nicht möglich."}</span>`;
+  const f = modalCtx.fotos;
+  return `<div class="thumbs" style="margin:0">${f.map(id=>`<div class="thumb"><img src="${fotoUrl(id)}" alt="Foto"><button type="button" class="x" data-act="photo-remove" data-id="${esc(id)}" aria-label="Foto entfernen">✕</button></div>`).join("")}
+    ${Array.from({length:modalCtx.uploading},()=>`<div class="thumb loading">lädt …</div>`).join("")}
+    <label class="photo-add">+ Foto<input type="file" id="f-fotos" accept="image/*" multiple></label></div>`;
+}
+function refreshPhotos(){ const s=$("#photo-slot"); if(s) s.innerHTML=photoField(); }
+async function addPhotos(files){
+  const ctx=modalCtx; if(!ctx||!store.assets) return;
+  for(const file of files){
+    if(!file.type.startsWith("image/")) continue;
+    ctx.uploading++; refreshPhotos();
+    try{
+      const blob = await shrink(file);
+      const r = await store.assets.upload(blob, blob.type ? undefined : {type:"image/jpeg"});
+      if(modalCtx===ctx){ ctx.fotos.push(r.id); ctx.newUploads.push(r.id); } else dropFotos([r.id]);
+    }catch(e){
+      toast(e?.code==="quota_or_state"?"Fotospeicher ist voll.":e?.code==="unsupported_type"?"Dieses Bildformat wird nicht unterstützt.":"Foto konnte nicht hochgeladen werden.");
+    }finally{ ctx.uploading--; if(modalCtx===ctx) refreshPhotos(); }
+  }
+}
+function showPhoto(id){
+  $("#lightbox-root").innerHTML=`<div class="lightbox" data-act="lightbox-close" role="dialog" aria-label="Foto"><img src="${fotoUrl(id)}" alt="Foto in voller Größe"></div>`;
+}
+function openModal(html, ctx){
+  modalCtx=ctx; $("#modal-root").innerHTML=`<div class="overlay" data-act="overlay"><form class="sheet" id="sheet" novalidate>${html}</form></div>`;
+  const first=$("#sheet input:not([type=radio]), #sheet select"); first&&first.focus();
+}
+
+function entryModal(e, carry){
+  const isNew=!e.id; const typ=e.typ||"durchsicht";
+  const multi = isNew && BATCH_TYPES.includes(typ);
+  const sel = e.volkIds || (e.volkId?[e.volkId]:[]);
+  const active = state.voelker.filter(v=>v.status!=="aufgelöst"||v.id===e.volkId).sort((a,b)=>(a.name||"").localeCompare(b.name||"","de",{numeric:true}));
+  const volkField = multi
+    ? F(`Völker <span id="pick-count">(${sel.length} gewählt)</span>`, volkPicker(active, sel, "Pro Volk wird ein eigener Eintrag mit denselben Werten angelegt."),"full")
+    : F("Volk",`<select id="f-volk" name="volkId" required>${active.map(v=>`<option value="${esc(v.id)}" ${v.id===sel[0]?"selected":""}>${esc(v.name)}</option>`).join("")}</select>`);
+  const ctx = {kind:"entry", rec:e, fotos: carry?.fotos || [...(Array.isArray(e.fotos)?e.fotos:[])], newUploads: carry?.newUploads || [], uploading: carry?.uploading || 0};
+  openModal(`<div class="row"><h2>${isNew?(multi?"Sammeleintrag":"Neuer Eintrag"):"Eintrag bearbeiten"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    ${isNew?`<div class="seg typesel">${Object.entries(TYPES).filter(([,t])=>!t.auto).map(([k,t])=>`<label><input type="radio" name="typ" value="${k}" ${k===typ?"checked":""} data-act="switch-type">${t.label}</label>`).join("")}</div>`:`<input type="hidden" name="typ" value="${esc(typ)}">`}
+    <div class="fields">
+      ${volkField}
+      ${F("Datum",inp("datum",e.datum||todayISO(),'type="date" required'))}
+      ${entryFields(typ,e).join("")}
+      ${PHOTO_TYPES.includes(typ)?F("Fotos",`<div id="photo-slot"></div>`,"full"):""}
+      ${F("Notiz",`<textarea id="f-notiz" name="notiz">${esc(e.notiz||"")}</textarea>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="ask-delete">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">${multi&&sel.length>1?`Für ${sel.length} Völker speichern`:"Speichern"}</button></div>`,
+  ctx);
+  refreshPhotos();
+}
+function volkPicker(list, sel, hint){
+  const staende = sortedStaende().filter(s=>list.some(v=>v.standId===s.id));
+  return `<div class="seg vpick">${list.map(v=>`<label><input type="checkbox" name="volkIds" value="${esc(v.id)}" ${sel.includes(v.id)?"checked":""}><span>${esc(v.name)}<small>${esc(standName(v.standId))}</small></span></label>`).join("")}</div>
+    <div class="row"><button class="btn ghost" type="button" data-act="pick-all">Alle</button>${staende.map(s=>`<button class="btn ghost" type="button" data-act="pick-stand" data-id="${esc(s.id)}">Alle am ${esc(s.name)}</button>`).join("")}<button class="btn ghost" type="button" data-act="pick-none">Keine</button></div>
+    ${hint?`<span class="hint">${hint}</span>`:""}`;
+}
+function updatePickCount(){
+  const n=document.querySelectorAll('#sheet input[name=volkIds]:checked').length;
+  const c=$("#pick-count"); if(c) c.textContent=`(${n} gewählt)`;
+  const b=$('#sheet button[type=submit]'); if(!b) return;
+  if(modalCtx?.kind==="umzug") b.textContent = n===1?"1 Volk umziehen":`${n} Völker umziehen`;
+  else b.textContent = n>1?`Für ${n} Völker speichern`:"Speichern";
+}
+function standOptions(sel, empty="– ohne Stand –"){
+  return `<option value="">${empty}</option>`+sortedStaende().map(s=>`<option value="${esc(s.id)}" ${s.id===sel?"selected":""}>${esc(s.name)}${s.art==="wander"?" (Wanderstand)":""}</option>`).join("");
+}
+function standModal(s){
+  const isNew=!s.id;
+  openModal(`<div class="row"><h2>${isNew?"Stand anlegen":"Stand bearbeiten"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Name",inp("name",s.name,'required placeholder="z. B. Obstgarten oder Rapsfeld Nord"'),"full")}
+      ${F("Art",seg("art",[["fest","fester Stand"],["wander","Wanderstand"]],s.art||"fest"),"full")}
+      ${F("Ort / Flurstück",inp("ort",s.ort,'placeholder="z. B. Hinterm Hof, Parz. 412"'))}
+      ${F("Tracht",inp("tracht",s.tracht,'list="sorten-s" placeholder="z. B. Raps"')+`<datalist id="sorten-s">${SORTEN.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`)}
+      ${F("Notiz",`<textarea id="f-snotiz" name="notiz">${esc(s.notiz||"")}</textarea>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="ask-delete">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"stand", rec:s});
+}
+function umzugModal(sel, ziel){
+  if(!state.staende.length){ standModal({}); toast("Lege zuerst einen Stand an."); return; }
+  const list = state.voelker.filter(v=>v.status!=="aufgelöst").sort((a,b)=>standName(a.standId).localeCompare(standName(b.standId),"de")||byName(a,b));
+  openModal(`<div class="row"><h2>Umziehen / Wandern</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Neuer Stand",`<select id="f-ziel" name="ziel" required>${standOptions(ziel,"– Stand wählen –")}</select>`)}
+      ${F("Datum",inp("datum",todayISO(),'type="date" required'))}
+      ${F(`Völker <span id="pick-count">(${sel.length} gewählt)</span>`, volkPicker(list, sel, "Bei jedem Volk wird ein Umzug in den Verlauf eingetragen. Spätere Ernten zählen dann zum neuen Stand."),"full")}
+      ${F("Notiz",`<textarea id="f-unotiz" name="notiz" placeholder="z. B. Wanderung in die Rapsblüte"></textarea>`,"full")}
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">${sel.length===1?"1 Volk umziehen":sel.length+" Völker umziehen"}</button></div>`,
+  {kind:"umzug", rec:{}});
+}
+async function moveVolk(v, ziel, datum, notiz, beispiel){
+  const von = v.standId||"";
+  await store.save("eintraege",{typ:"wanderung", volkId:v.id, datum, vonStandId:von, vonName:standName(von), nachStandId:ziel, nachName:standName(ziel), standId:ziel, ...(notiz?{notiz}:{}), ...(beispiel||v.beispiel?{beispiel:true}:{})});
+  const body={...v, standId:ziel}; delete body.standort; delete body.geaendert;
+  await store.save("voelker", body);
+}
+function volkModal(v){
+  const isNew=!v.id;
+  openModal(`<div class="row"><h2>${isNew?"Volk anlegen":"Volk bearbeiten"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Name / Nummer",inp("name",v.name,'required placeholder="z. B. Volk 4 oder „Linde“"'),"full")}
+      ${F("Stand",`<select id="f-stand" name="standId">${standOptions(v.standId || state.staende.find(s=>s.name===v.standort)?.id)}</select>`+(isNew||!v.standId?"":`<span class="hint">Eine Änderung hier wird als Umzug eingetragen.</span>`))}
+      ${F("Beute",`<select id="f-beute" name="beute">${opts(BEUTEN,v.beute)}</select>`)}
+      ${F("Rasse",`<select id="f-rasse" name="rasse">${opts(RASSEN,v.rasse)}</select>`)}
+      ${F("Königin Schlupfjahr",inp("koeniginJahr",v.koeniginJahr,'type="number" min="2000" max="2100" inputmode="numeric" placeholder="'+year+'"')+`<span class="hint">Bestimmt die Zeichenfarbe: 1/6 weiß, 2/7 gelb, 3/8 rot, 4/9 grün, 5/0 blau</span>`)}
+      ${F("Herkunft der Königin",inp("herkunft",v.herkunft,'placeholder="z. B. Nachschaffung, Züchter"'))}
+      ${F("Gebildet am",inp("gebildet",v.gebildet,'type="date"'))}
+      ${F("Status",seg("status",[["aktiv","aktiv"],["aufgelöst","aufgelöst / vereinigt"]],v.status||"aktiv"),"full")}
+      ${F("Notiz",`<textarea id="f-vnotiz" name="notiz">${esc(v.notiz||"")}</textarea>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="ask-delete">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"volk", rec:v});
+}
+function formData(){
+  const fd=new FormData($("#sheet")); const o={};
+  for(const [k,v] of fd.entries()){ if(typeof v!=="string") continue; const s=v.trim(); if(k==="volkIds"||k==="arbeiten"){ (o[k]||(o[k]=[])).push(s); continue; } if(s!=="") o[k]=s; }
+  return o;
+}
+
+// ---------- Erinnerungs-Panel & Kalender ----------
+function dueList(){
+  return state.voelker.map(v=>({v, n:nextDue(v)})).filter(x=>x.n).sort((a,b)=>a.n.due.localeCompare(b.n.due) || byName(a.v,b.v));
+}
+function reminderPanel(){
+  const list = dueList(); if(!list.length) return "";
+  const soon = list.filter(x=>daysUntil(x.n.due)<=3);
+  const nextOne = list[0];
+  const saisonNote = inSaison(todayISO()) ? `Saison: höchstens ${SAISON.tage} Tage zwischen den Durchsichten.` : isWinter(todayISO()) ? "Winterruhe: die nächsten Durchsichten sind ab 1. März vorgemerkt." : `Außerhalb der Schwarmzeit: alle ${SAISON.sonst} Tage. Ab 25. April alle ${SAISON.tage} Tage.`;
+  return `<section class="panel remind">
+    <div class="row"><h3>Anstehende Durchsichten</h3><span class="spacer"></span><button class="btn" data-act="ics">In Kalender übernehmen</button></div>
+    ${soon.length ? `<div class="rlist">${soon.map(({v,n})=>{ const [c,t]=dueText(n); return `<div class="ritem"><span class="chip ${c}">${esc(t)}</span><span class="rn"><strong>${esc(v.name)}</strong> <span class="sub">${esc(standName(v.standId))}${n.last?" · zuletzt "+fmtDate(n.last):""}</span></span><button class="btn ghost" data-act="new-entry" data-id="${esc(v.id)}">Durchsicht eintragen</button></div>`;}).join("")}</div>`
+      : `<p style="margin:0">Nichts fällig in den nächsten 3 Tagen. Als Nächstes: <strong>${esc(nextOne.v.name)}</strong> am ${fmtDate(nextOne.n.due)} (${esc(standName(nextOne.v.standId))}).</p>`}
+    <span class="sub">${saisonNote}</span>
+  </section>`;
+}
+function icsEscape(t){ return String(t).replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\n/g,"\\n"); }
+function icsFold(line){ const out=[]; let l=line; while(l.length>72){ out.push(l.slice(0,72)); l=" "+l.slice(72); } out.push(l); return out.join("\r\n"); }
+async function exportIcs(){
+  const today=todayISO(); const groups=new Map();
+  for(const {v,n} of dueList()){
+    const date = n.due < today ? today : n.due;
+    const key = (v.standId||"ohne")+"|"+date;
+    if(!groups.has(key)) groups.set(key,{date, standId:v.standId, vs:[]});
+    groups.get(key).vs.push(v.name);
+  }
+  if(!groups.size){ toast("Keine anstehenden Durchsichten."); return; }
+  const stamp = new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z";
+  const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Stockkarte//Imkerei//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:Stockkarte Durchsichten"];
+  for(const g of groups.values()){
+    const st = standName(g.standId), d=g.date.replace(/-/g,""), end=addDays(g.date,1).replace(/-/g,"");
+    const title = `Durchsicht ${st}: ${g.vs.length===1?g.vs[0]:g.vs.length+" Völker"}`;
+    L.push("BEGIN:VEVENT",`UID:stockkarte-${(g.standId||"ohne")}-${d}@stockkarte`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${d}`,`DTEND;VALUE=DATE:${end}`,
+      icsFold("SUMMARY:"+icsEscape(title)), icsFold("DESCRIPTION:"+icsEscape("Völker: "+g.vs.join(", "))),
+      "BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:PT8H",icsFold("DESCRIPTION:"+icsEscape(title)),"END:VALARM","END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  const dl = fileSaver;
+  if(!dl){ toast("Speichern ist in dieser Ansicht nicht möglich."); return; }
+  try{ await dl.save({filename:`durchsichten-${today}.ics`, data:new Blob([L.join("\r\n")+"\r\n"],{type:"text/calendar"})}); toast(`${groups.size} Termine gespeichert. Datei öffnen, um sie in den Kalender zu übernehmen.`); }
+  catch(e){ if(e?.code!=="dismissed" && e?.code!=="declined") toast("Datei wurde nicht gespeichert."); }
+}
+
+// ---------- Königinnenzucht ----------
+const PHASEN = {
+  vor:{label:"Vorbereitung", c:"var(--muted)"},
+  zucht:{label:"Weiselzelle", c:"var(--accent)"},
+  begattung:{label:"Begattung", c:"var(--q-blau)"},
+  ende:{label:"Abschluss", c:"var(--ok)"}
+};
+// Tag 0 = Umlarvtag (Larven höchstens 24 h alt). Schlupf am 12. Tag nach dem Umlarven.
+const ZUCHT_PLAN = [
+  {key:"weisellos", tag:-9, label:"Pflegevolk weisellos machen", info:"Königin entnehmen. Am Umlarvtag alle Nachschaffungszellen brechen.", phase:"vor"},
+  {key:"zuchtwabe", tag:-4, label:"Zuchtwabe einhängen", info:"Bebrütete Leerwabe ins Zuchtvolk geben oder Königin absperren, damit am Umlarvtag Larven im richtigen Alter da sind.", phase:"vor"},
+  {key:"pflegevolk", tag:-1, label:"Pflegevolk vorbereiten", info:"Starter bzw. Pflegevolk bilden, flüssig füttern, Zuchtrahmen anwärmen.", phase:"vor"},
+  {key:"umlarven", tag:0, label:"Umlarven", info:"Larven höchstens 24 Stunden alt. Anzahl umgelarvt eintragen.", phase:"zucht", count:"umgelarvt"},
+  {key:"annahme", tag:1, label:"Annahme kontrollieren", info:"Angenommene Zellen zählen.", phase:"zucht", count:"angenommen"},
+  {key:"verdeckelt", tag:5, label:"Zellen verdeckelt", info:"Verdeckelung prüfen, Nachschaffungszellen im Pflegevolk brechen.", phase:"zucht", count:"verdeckelt"},
+  {key:"befuellen", tag:9, label:"Begattungseinheiten befüllen", info:"Kästchen mit Bienen befüllen, kühl und dunkel stellen.", phase:"begattung"},
+  {key:"verschulen", tag:10, label:"Reife Zellen verschulen", info:"Zellen in Schlupfkäfige oder Brutschrank, oder direkt in die Begattungseinheiten. Nicht mehr erschüttern.", phase:"zucht"},
+  {key:"schlupf", tag:12, label:"Schlupf", info:"Geschlüpfte Königinnen zählen.", phase:"zucht", count:"geschluepft"},
+  {key:"belegstelle", tag:13, label:"Zur Belegstelle bringen", info:"Begattungseinheiten zur Belegstelle bringen.", phase:"begattung", beleg:true},
+  {key:"hochzeit", tag:17, label:"Hochzeitsflüge beginnen", info:"Etwa 5 Tage nach dem Schlupf. Bei Flugwetter Ruhe am Stand.", phase:"begattung"},
+  {key:"abholung", tag:27, label:"Von der Belegstelle abholen", info:"Begattungseinheiten zurückholen.", phase:"begattung", beleg:true},
+  {key:"eilage", tag:28, label:"Begattungskontrolle", info:"Eilage prüfen, begattete Königinnen zählen.", phase:"begattung", count:"begattet"},
+  {key:"zeichnen", tag:33, label:"Zeichnen und verwerten", info:"Königinnen zeichnen, ins Zuchtbuch eintragen, einweiseln oder abgeben. Begattungseinheit neu nutzen.", phase:"ende"}
+];
+const COUNTS = [["umgelarvt","umgelarvt"],["angenommen","angenommen"],["verdeckelt","verdeckelt"],["geschluepft","geschlüpft"],["begattet","begattet"]];
+const WT = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+const wday = iso => WT[new Date(iso+"T12:00:00").getDay()];
+function zuchtPlan(){
+  const d = state.einstellungen.find(x=>x.id==="zuchtplan");
+  const steps = (d && Array.isArray(d.steps) && d.steps.length) ? d.steps : ZUCHT_PLAN;
+  return steps.slice().sort((a,b)=>a.tag-b.tag);
+}
+function serieSteps(s){
+  return zuchtPlan().filter(p=>!p.aus && (!p.beleg || s.belegstelle))
+    .map(p=>({...p, datum:addDays(s.umlarvtag, +p.tag), done:(s.erledigt||{})[p.key]||null}));
+}
+const sortSerien = arr => arr.slice().sort((a,b)=>(a.umlarvtag||"").localeCompare(b.umlarvtag||"") || (a.name||"").localeCompare(b.name||"","de",{numeric:true}));
+const activeSerien = () => sortSerien(state.serien.filter(s=>s.status!=="abgeschlossen" && s.umlarvtag));
+const pct = (a,b) => (num(a)!=null && num(b)) ? Math.round(num(a)/num(b)*100)+" %" : "";
+function nextStep(s){ const today=todayISO(); return serieSteps(s).find(st=>!st.done && st.datum>=addDays(today,-30)); }
+function relDay(iso){ const t=daysUntil(iso); return t===0?"heute":t===1?"morgen":t===-1?"gestern":t<0?`vor ${-t} Tagen`:`in ${t} Tagen`; }
+
+function zuchtAgenda(){
+  const today=todayISO(), from=addDays(today,-21), to=addDays(today,14);
+  const items=[];
+  for(const s of activeSerien()) for(const st of serieSteps(s)){
+    if(st.datum<from || st.datum>to) continue;
+    if(st.done && st.datum<today) continue;
+    items.push({s,st});
+  }
+  items.sort((a,b)=>a.st.datum.localeCompare(b.st.datum) || a.st.tag-b.st.tag);
+  const groups=[]; const over=items.filter(i=>i.st.datum<today);
+  if(over.length) groups.push({cls:"over", title:"Überfällig", items:over});
+  const byDate=new Map();
+  for(const i of items.filter(i=>i.st.datum>=today)){ if(!byDate.has(i.st.datum)) byDate.set(i.st.datum,[]); byDate.get(i.st.datum).push(i); }
+  for(const [d,its] of byDate){ const t=daysUntil(d); groups.push({cls:t===0?"today":"", title:(t===0?"Heute · ":t===1?"Morgen · ":"")+`${wday(d)} ${fmtDate(d)}`, items:its}); }
+  if(!groups.length) return `<p class="sub" style="margin:0">In den nächsten 14 Tagen stehen keine Zuchtarbeiten an.</p>`;
+  return `<div class="agenda">${groups.map(g=>`<div class="aday ${g.cls}"><h4>${esc(g.title)}</h4>${g.items.map(({s,st})=>`
+    <div class="task ${st.done?"done":""}">
+      <input type="checkbox" name="zstep" value="${esc(s.id)}|${esc(st.key)}" ${st.done?"checked":""} aria-label="${esc(s.name+": "+st.label)} erledigt">
+      <div class="tb"><div class="tt"><span class="pdot" style="--pc:${PHASEN[st.phase]?.c||"var(--muted)"}"></span><strong>${esc(st.label)}</strong><span class="chip serie">${esc(s.name)}</span>${g.cls==="over"?`<span class="sub">${fmtDate(st.datum)}</span>`:""}${exChip(s)}</div>
+      <div class="ti">${esc(st.info||"")}${s.belegstelle&&st.beleg?" · "+esc(s.belegstelle):""}</div></div>
+      ${st.count?`<button class="btn ghost" data-act="edit-serie" data-id="${esc(s.id)}">${num(s[st.count])!=null?esc(s[st.count])+" "+esc(COUNTS.find(c=>c[0]===st.count)[1]):"Anzahl eintragen"}</button>`:""}
+    </div>`).join("")}</div>`).join("")}</div>`;
+}
+
+function zuchtTimeline(list){
+  if(!list.length) return "";
+  const today=todayISO(); const DW=20, LP=4, RH=34, TOP=30, NW=112;
+  let start=addDays(today,-3), end=addDays(today,21);
+  for(const s of list){ const st=serieSteps(s); if(!st.length) continue; if(st[0].datum<start) start=st[0].datum; if(st[st.length-1].datum>end) end=st[st.length-1].datum; }
+  start=addDays(start,-1); end=addDays(end,2);
+  const n=Math.round((new Date(end)-new Date(start))/864e5);
+  const W=LP+n*DW+10, H=TOP+list.length*RH+8;
+  const X = iso => LP + Math.round((new Date(iso)-new Date(start))/864e5)*DW + DW/2;
+  let g="";
+  for(let i=0;i<n;i++){ const d=addDays(start,i); const x=LP+i*DW; const wd=new Date(d+"T12:00:00").getDay();
+    if(wd===0||wd===6) g+=`<rect x="${x}" y="${TOP-4}" width="${DW}" height="${H-TOP}" fill="var(--sunk)"/>`;
+    if(wd===1 || i===0) g+=`<text x="${x+2}" y="12" font-size="10" fill="var(--muted)" font-family="var(--f-mono)">${d.slice(8,10)}.${d.slice(5,7)}.</text><line x1="${x}" x2="${x}" y1="16" y2="${H}" stroke="var(--line)" stroke-width="1"/>`;
+    g+=`<text x="${x+DW/2}" y="25" font-size="9" text-anchor="middle" fill="var(--muted)">${WT[wd].slice(0,1)}</text>`;
+  }
+  list.forEach((s,r)=>{
+    const y=TOP+r*RH+RH/2; const steps=serieSteps(s);
+    const x0=X(s.umlarvtag), xs=X(addDays(s.umlarvtag,12)), last=steps[steps.length-1];
+    g+=`<rect x="${x0}" y="${y-6}" width="${xs-x0}" height="12" rx="6" fill="var(--accent)" opacity=".22"/>`;
+    if(last) g+=`<rect x="${xs}" y="${y-6}" width="${Math.max(0,X(last.datum)-xs)}" height="12" rx="6" fill="var(--q-blau)" opacity=".16"/>`;
+    for(const st of steps){ const x=X(st.datum); const over=!st.done && st.datum<today; const col=PHASEN[st.phase]?.c||"var(--muted)";
+      g+=`<circle cx="${x}" cy="${y}" r="${st.key==="umlarven"||st.key==="schlupf"?6.5:5}" fill="${st.done?"var(--ok)":over?"var(--bad)":"var(--surface)"}" stroke="${st.done?"var(--ok)":over?"var(--bad)":col}" stroke-width="2"><title>${esc(s.name)} · ${esc(st.label)} · ${wday(st.datum)} ${fmtDate(st.datum)}${st.done?" · erledigt":""}</title></circle>`; }
+  });
+  const xt=X(today); g+=`<line x1="${xt}" x2="${xt}" y1="16" y2="${H}" stroke="var(--bad)" stroke-width="1.5"/><text x="${xt+3}" y="${H-4}" font-size="9" fill="var(--bad)">heute</text>`;
+  const names = list.map((s,r)=>`<text x="10" y="${TOP+r*RH+RH/2+4}" font-size="12" font-weight="600" fill="var(--ink)">${esc((s.name||"").slice(0,15))}</text>`).join("");
+  return `<div class="tlwrap"><div class="tlnames"><svg width="${NW}" height="${H}" viewBox="0 0 ${NW} ${H}" aria-hidden="true">${names}</svg></div>
+  <div class="tlbox" data-x="${Math.max(0,xt-160)}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Zeitleiste der Zuchtserien">${g}</svg></div></div>
+  <div class="legend"><span><span class="pdot" style="--pc:var(--accent)"></span>Weiselzelle (Umlarven bis Schlupf)</span><span><span class="pdot" style="--pc:var(--q-blau)"></span>Begattung</span><span><span class="pdot" style="--pc:var(--ok)"></span>erledigt</span><span><span class="pdot" style="--pc:var(--bad)"></span>überfällig</span></div>`;
+}
+
+function serieCard(s){
+  const ns=nextStep(s);
+  const f=COUNTS.map(([k,l],i)=>`<div><b>${num(s[k])!=null?esc(s[k]):"–"}</b><span>${l}</span>${i&&num(s[k])!=null?`<em>${pct(s[k],s.umgelarvt)}</em>`:""}</div>`).join("");
+  return `<section class="panel">
+    <div class="row"><h3 style="font-weight:700">${esc(s.name)}</h3>${s.status==="abgeschlossen"?`<span class="chip mut">abgeschlossen</span>`:""}${exChip(s)}<span class="spacer"></span>${(()=>{const k=state.koeniginnen.filter(x=>x.serieId===s.id).length; return (k||num(s.geschluepft)||num(s.begattet))?`<button class="btn ghost" data-act="zb-from-serie" data-id="${esc(s.id)}">Zuchtbuch${k?" ("+k+")":""}</button>`:"";})()}<button class="btn ghost" data-act="edit-serie" data-id="${esc(s.id)}">Bearbeiten</button></div>
+    <dl class="kv">
+      <div><dt>Umlarvtag</dt><dd>${wday(s.umlarvtag)} ${fmtDate(s.umlarvtag)}</dd></div>
+      <div><dt>Schlupf</dt><dd>${wday(addDays(s.umlarvtag,12))} ${fmtDate(addDays(s.umlarvtag,12))}</dd></div>
+      <div><dt>Zuchtmutter</dt><dd>${esc(s.zuchtmutter||"–")}</dd></div>
+      <div><dt>Pflegevolk</dt><dd>${esc(s.pflegevolk||"–")}</dd></div>
+      <div><dt>Begattung</dt><dd>${esc(s.belegstelle||"am eigenen Stand")}</dd></div>
+      <div><dt>Nächster Schritt</dt><dd>${ns?`${esc(ns.label)}, ${relDay(ns.datum)}`:"–"}</dd></div>
+    </dl>
+    <div class="funnel" lang="de" style="hyphens:auto">${f}</div>
+    ${s.notiz?`<p style="margin:0" class="sub">${esc(s.notiz)}</p>`:""}
+  </section>`;
+}
+
+function viewZucht(){
+  const all = sortSerien(state.serien.filter(s=>inSZ(s.umlarvtag)));
+  const aktiv = activeSerien().filter(s=>inSZ(s.umlarvtag));
+  const shown = state.zshow==="alle" ? all.slice().reverse() : aktiv;
+  const yr = all;
+  const sum = k => yr.reduce((a,s)=>a+(num(s[k])||0),0);
+  let h = `<div class="row"><h2>Königinnenzucht</h2><span class="spacer"></span>
+    ${all.some(s=>s.beispiel)?`<button class="btn ghost" data-act="clear-zucht-examples">Beispiele entfernen</button>`:""}
+    <button class="btn" data-act="zucht-plan">Ablauf anpassen</button>
+    ${aktiv.length?`<button class="btn" data-act="zucht-ics">In Kalender übernehmen</button>`:""}
+    <button class="btn primary" data-act="new-serie">+ Serie</button></div>`;
+  if(!all.length) return h + `<div class="empty"><h3>Noch keine Zuchtserien</h3><p>Lege eine Serie mit ihrem Umlarvtag an. Die App rechnet alle Arbeiten von der Zuchtwabe bis zum Zeichnen aus, zeigt sie als Arbeitsliste und Zeitleiste und erinnert per Kalender. Mehrere Serien im Wochenabstand legst du in einem Schritt an.</p>
+    <div class="row"><button class="btn primary" data-act="new-serie">Erste Serie anlegen</button><button class="btn" data-act="zucht-examples">Mit Beispielserien ausprobieren</button></div></div>`;
+  // Quote je Stufe nur über Serien, bei denen diese Stufe schon gezählt ist
+  const rate = k => { const ss=yr.filter(s=>num(s[k])!=null && num(s.umgelarvt)); const base=ss.reduce((a,s)=>a+num(s.umgelarvt),0); return base ? Math.round(ss.reduce((a,s)=>a+num(s[k]),0)/base*100) : null; };
+  if(yr.length) h += `<div class="season"><span><b>${yr.length}</b>Serien ${SZ()}</span>${COUNTS.map(([k,l],i)=>{ const r=i?rate(k):null; return `<span><b>${fmtNum(sum(k),0)}</b>${l}${r!=null?" ("+r+" %)":""}</span>`; }).join("")}</div>`;
+  h += `<section class="panel"><div class="row"><h3>Arbeiten</h3><span class="sub">überfällig, heute und die nächsten 14 Tage</span></div>${zuchtAgenda()}</section>`;
+  if(aktiv.length) h += `<div class="group"><div class="group-head"><h3>Zeitleiste</h3><span class="sub">laufende Serien</span></div>${zuchtTimeline(aktiv)}</div>`;
+  h += `<div class="group"><div class="group-head"><h3>Serien</h3><span class="spacer"></span><div class="filters"><button data-act="zshow" data-id="aktiv" aria-pressed="${state.zshow!=="alle"}">Laufend (${aktiv.length})</button><button data-act="zshow" data-id="alle" aria-pressed="${state.zshow==="alle"}">Alle (${all.length})</button></div></div>
+    ${shown.length?`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${shown.map(serieCard).join("")}</div>`:`<p class="sub" style="margin:0">Keine laufenden Serien.</p>`}</div>`;
+  return h;
+}
+
+function serieModal(s){
+  const isNew=!s.id;
+  const nextNo = state.serien.filter(x=>inSZ(x.umlarvtag)).length + 1;
+  const vnames = `<datalist id="vnames">${state.voelker.map(v=>`<option value="${esc(v.name)}">`).join("")}</datalist>`;
+  openModal(`<div class="row"><h2>${isNew?"Neue Zuchtserie":"Serie bearbeiten"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Name",inp("name",s.name||`Serie ${nextNo}`,'required'))}
+      ${F("Umlarvtag",inp("umlarvtag",s.umlarvtag||todayISO(),'type="date" required'))}
+      ${F("Zuchtmutter / Linie",inp("zuchtmutter",s.zuchtmutter,'list="vnames" placeholder="z. B. Volk 1 oder Linie"')+vnames)}
+      ${F("Pflegevolk / Starter",inp("pflegevolk",s.pflegevolk,'list="vnames"'))}
+      ${F("Belegstelle",inp("belegstelle",s.belegstelle,'placeholder="leer = Begattung am eigenen Stand"'),"full")}
+      ${COUNTS.map(([k,l])=>F(l[0].toUpperCase()+l.slice(1),inp(k,s[k],'type="number" min="0" inputmode="numeric"'))).join("")}
+      ${isNew?F("Weitere Serien gleich mitplanen",`<div class="row"><input id="f-mehr" name="mehr" type="number" min="0" max="20" value="0" style="width:80px" inputmode="numeric"><span>weitere im Abstand von</span><input id="f-abstand" name="abstand" type="number" min="1" max="60" value="7" style="width:80px" inputmode="numeric"><span>Tagen</span></div>`,"full"):F("Status",seg("status",[["aktiv","läuft"],["abgeschlossen","abgeschlossen"]],s.status||"aktiv"),"full")}
+      ${F("Notiz",`<textarea id="f-znotiz" name="notiz">${esc(s.notiz||"")}</textarea>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="ask-delete">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"serie", rec:s});
+}
+
+function planModal(){
+  const steps = zuchtPlan();
+  openModal(`<div class="row"><h2>Ablauf anpassen</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Tag 0 ist der Umlarvtag, negative Tage liegen davor. Der Plan gilt für alle Serien. Schritte mit „Belegstelle“ erscheinen nur bei Serien mit eingetragener Belegstelle.</p>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="planrow sub"><span>aktiv</span><span>Tag</span><span>Arbeit</span></div>
+      ${steps.map((st,i)=>`<div class="planrow"><input type="checkbox" data-i="${i}" class="p-on" ${st.aus?"":"checked"} aria-label="${esc(st.label)} aktiv">
+        <input type="number" class="p-tag" data-i="${i}" value="${esc(st.tag)}" min="-30" max="80" inputmode="numeric" aria-label="Tag">
+        <input class="p-label" data-i="${i}" value="${esc(st.label)}" aria-label="Bezeichnung"></div>`).join("")}
+    </div>
+    <div class="row"><button class="btn ghost" type="button" data-act="plan-reset">Standard wiederherstellen</button><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"plan", rec:{}, steps});
+}
+
+async function toggleStep(sid, key, on){
+  const s = state.serien.find(x=>x.id===sid); if(!s) return;
+  const erledigt = {...(s.erledigt||{})};
+  if(on) erledigt[key]=todayISO(); else delete erledigt[key];
+  const body = {...s, erledigt}; delete body.geaendert;
+  await store.save("serien", body);
+}
+
+async function zuchtIcs(){
+  const today=todayISO(); const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Stockkarte//Imkerei//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:Stockkarte Zucht"];
+  const stamp = new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z"; let n=0;
+  for(const s of activeSerien()) for(const st of serieSteps(s)){
+    if(st.done || st.datum<today) continue; n++;
+    const d=st.datum.replace(/-/g,""), end=addDays(st.datum,1).replace(/-/g,"");
+    const title=`${s.name}: ${st.label}`;
+    L.push("BEGIN:VEVENT",`UID:zucht-${s.id}-${st.key}@stockkarte`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${d}`,`DTEND;VALUE=DATE:${end}`,
+      icsFold("SUMMARY:"+icsEscape(title)), icsFold("DESCRIPTION:"+icsEscape((st.info||"")+(s.belegstelle&&st.beleg?" "+s.belegstelle:""))),
+      "BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:PT7H",icsFold("DESCRIPTION:"+icsEscape(title)),"END:VALARM","END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  if(!n){ toast("Keine offenen Zuchttermine."); return; }
+  const dl = fileSaver;
+  if(!dl){ toast("Speichern ist in dieser Ansicht nicht möglich."); return; }
+  try{ await dl.save({filename:`zucht-${today}.ics`, data:new Blob([L.join("\r\n")+"\r\n"],{type:"text/calendar"})}); toast(`${n} Zuchttermine gespeichert. Datei öffnen, um sie in den Kalender zu übernehmen.`); }
+  catch(e){ if(e?.code!=="dismissed" && e?.code!=="declined") toast("Datei wurde nicht gespeichert."); }
+}
+
+async function loadZuchtExamples(){
+  const t=todayISO();
+  const S=[
+    {name:"Serie 1", umlarvtag:addDays(t,-24), zuchtmutter:"Linie A, Volk 1", pflegevolk:"Pflegevolk Obstgarten", umgelarvt:"40", angenommen:"34", verdeckelt:"33", geschluepft:"30", status:"aktiv"},
+    {name:"Serie 2", umlarvtag:addDays(t,-11), zuchtmutter:"Linie A, Volk 1", pflegevolk:"Pflegevolk Obstgarten", belegstelle:"Belegstelle Bergtal", umgelarvt:"45", angenommen:"38", verdeckelt:"36", status:"aktiv"},
+    {name:"Serie 3", umlarvtag:addDays(t,-4), zuchtmutter:"Linie B, Volk 2", pflegevolk:"Starter Waldrand", umgelarvt:"40", angenommen:"29", status:"aktiv"},
+    {name:"Serie 4", umlarvtag:addDays(t,3), zuchtmutter:"Linie B, Volk 2", pflegevolk:"Starter Waldrand", status:"aktiv"}
+  ];
+  for(const s of S){
+    const erledigt={}; for(const st of serieSteps(s)) if(st.datum < t) erledigt[st.key]=st.datum;
+    await store.save("serien",{...s, erledigt, beispiel:true});
+  }
+  const s1 = state.serien.find(x=>x.beispiel && x.name==="Serie 1");
+  if(s1){ const sl=addDays(s1.umlarvtag,12);
+    const Q=[["26-S1-01","begattet",{b_sanftmut:"4",b_wabensitz:"3"}],["26-S1-02","im Volk",{}],["26-S1-03","abgegeben",{empfaenger:"Imkerei Huber",abgabe:todayISO(),preis:"45"}],["26-S1-04","verloren",{}],["26-S1-05","unbegattet",{}]];
+    for(const [nr,status,extra] of Q) await store.save("koeniginnen",{nr:nr.replace("26",sl.slice(2,4)), jahr:sl.slice(0,4), serieId:s1.id, schlupf:sl, mutter:s1.zuchtmutter, begattung:"Standbegattung", status, ...(status==="im Volk"?{status:"begattet"}:{}), ...extra, beispiel:true});
+  }
+  toast("Beispielserien geladen");
+}
+async function clearZuchtExamples(){ for(const q of state.koeniginnen.filter(x=>x.beispiel)) await store.remove("koeniginnen",q.id); for(const s of state.serien.filter(x=>x.beispiel)) await store.remove("serien",s.id); toast("Beispielserien entfernt"); }
+
+// ---------- Zuchtbuch ----------
+const Q_STATUS = [["unbegattet","unbegattet","warn"],["begattet","begattet","ok"],["im Volk","im Volk","ok"],["abgegeben","abgegeben / verkauft","mut"],["ersetzt","umgeweiselt / ersetzt","mut"],["verloren","verloren","bad"]];
+const Q_BEW = [["b_sanftmut","Sanftmut"],["b_wabensitz","Wabensitz"],["b_schwarm","Schwarmträgheit"],["b_entwicklung","Volksentwicklung"],["b_honig","Honigleistung"],["b_hygiene","Hygiene / Varroa"]];
+const qStatus = k => Q_STATUS.find(x=>x[0]===k) || ["?",k||"–","mut"];
+const queenByNr = nr => nr ? state.koeniginnen.find(q=>(q.nr||"").toLowerCase()===String(nr).trim().toLowerCase()) : null;
+function qAvg(q){ const v=Q_BEW.map(([k])=>num(q[k])).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
+function qColorDot(jahr){ const c=queenColor(jahr); return `<span class="qdot" style="--q-c:${c?c[1]:"var(--line)"}" title="${c?"Zeichenfarbe "+c[0]:"Jahr unbekannt"}"></span>`; }
+function lineage(q){
+  const out=[]; let cur=q, guard=0;
+  while(cur && guard++<6){ const m=queenByNr(cur.mutter); if(!m){ if(cur.mutter) out.push({text:cur.mutter}); break; } out.push({q:m}); cur=m; }
+  return out;
+}
+const sortQueens = arr => arr.slice().sort((a,b)=>(b.jahr||"").localeCompare(a.jahr||"") || (a.nr||"").localeCompare(b.nr||"","de",{numeric:true}));
+
+function viewZuchtbuch(){
+  const all = state.koeniginnen;
+  const jahre = [...new Set(all.map(q=>q.jahr).filter(Boolean))].sort().reverse();
+  if(state.zbJahr!=="alle" && !jahre.includes(state.zbJahr)) state.zbJahr="alle";
+  const q = state.zbQ.trim().toLowerCase();
+  const list = sortQueens(all.filter(x=>(state.zbStatus==="alle"||x.status===state.zbStatus) && (state.zbJahr==="alle"||x.jahr===state.zbJahr)
+    && (!q || [x.nr,x.mutter,x.begattung,x.vater,x.empfaenger,x.notiz,volkName(x.volkId),state.serien.find(s=>s.id===x.serieId)?.name].join(" ").toLowerCase().includes(q))));
+  const yr = all.filter(x=>x.jahr===SZ());
+  const cnt = k => yr.filter(x=>x.status===k).length;
+  const serienMit = state.serien.filter(s=>num(s.begattet)||num(s.geschluepft));
+  let h = `<div class="row"><h2>Zuchtbuch</h2><span class="spacer"></span>
+    ${all.length?`<button class="btn" data-act="zb-csv">Als CSV speichern</button>`:""}
+    ${serienMit.length?`<button class="btn" data-act="zb-pick-serie">Aus Serie übernehmen</button>`:""}
+    <button class="btn primary" data-act="new-queen">+ Königin</button></div>`;
+  if(!all.length) return h + `<div class="empty"><h3>Noch keine Königinnen im Zuchtbuch</h3><p>Jede Königin bekommt eine Nummer, Jahrgang und Zeichenfarbe, Mutter und Begattung, Status und Verbleib sowie eine Bewertung von 1 bis 4. Aus einer Zuchtserie übernimmst du alle geschlüpften oder begatteten Königinnen in einem Schritt.</p>
+    <div class="row">${serienMit.length?`<button class="btn primary" data-act="zb-pick-serie">Aus Serie übernehmen</button>`:""}<button class="btn" data-act="new-queen">Einzeln eintragen</button></div></div>`;
+  h += `<div class="season"><span><b>${yr.length}</b>Königinnen ${SZ()}</span><span><b>${cnt("begattet")+cnt("im Volk")+cnt("abgegeben")}</b>begattet</span><span><b>${cnt("im Volk")}</b>im Volk</span><span><b>${cnt("abgegeben")}</b>abgegeben</span><span><b>${cnt("verloren")}</b>verloren</span></div>`;
+  h += `<div class="row"><div class="filters">${[["alle","Alle"],...Q_STATUS.map(x=>[x[0],x[1]])].map(([k,l])=>`<button data-act="zb-status" data-id="${esc(k)}" aria-pressed="${state.zbStatus===k}">${esc(l)}</button>`).join("")}</div>
+    <span class="spacer"></span><select id="zbjahr" style="width:auto" aria-label="Jahrgang"><option value="alle">Alle Jahrgänge</option>${jahre.map(j=>`<option ${state.zbJahr===j?"selected":""}>${esc(j)}</option>`).join("")}</select>
+    <input id="zbq" type="search" placeholder="Suchen: Nr., Linie, Käufer …" value="${esc(state.zbQ)}" aria-label="Zuchtbuch durchsuchen"></div>`;
+  if(!list.length) return h + `<div class="empty"><p>Keine Königinnen in dieser Auswahl.</p></div>`;
+  h += `<div class="tablebox"><table class="zb"><thead><tr><th>Nr.</th><th>Jahrgang</th><th>Serie</th><th>Mutter / Linie</th><th>Begattung</th><th>Status</th><th>Verbleib</th><th class="num">Bewertung</th></tr></thead><tbody>
+  ${list.map(x=>{ const st=qStatus(x.status); const avg=qAvg(x); const ser=state.serien.find(s=>s.id===x.serieId);
+    const verbleib = x.status==="im Volk" ? volkName(x.volkId) : x.status==="abgegeben" ? [x.empfaenger, x.abgabe?fmtDate(x.abgabe):""].filter(Boolean).join(", ") : "";
+    return `<tr data-act="edit-queen" data-id="${esc(x.id)}" tabindex="0">
+      <td class="nr">${esc(x.nr||"–")}</td><td>${qColorDot(x.jahr)} ${esc(x.jahr||"–")}</td><td>${esc(ser?.name||"–")}</td>
+      <td>${esc(x.mutter||"–")}</td><td>${esc(x.begattung||"–")}</td>
+      <td><span class="chip ${st[2]}">${esc(st[1])}</span> ${exChip(x)}</td><td>${esc(verbleib||"–")}</td>
+      <td class="num stars">${avg!=null?fmtNum(avg)+" / 4":"–"}</td></tr>`;}).join("")}
+  </tbody></table></div>`;
+  return h;
+}
+
+function queenModal(qx){
+  const isNew=!qx.id;
+  const ser = state.serien.find(s=>s.id===qx.serieId);
+  const lin = isNew ? [] : lineage(qx);
+  const nachkommen = isNew ? [] : state.koeniginnen.filter(k=>qx.nr && (k.mutter||"").trim().toLowerCase()===qx.nr.toLowerCase());
+  const nrs = `<datalist id="qnrs">${state.koeniginnen.map(k=>`<option value="${esc(k.nr)}">`).join("")}${state.voelker.map(v=>`<option value="${esc(v.name)}">`).join("")}</datalist>`;
+  const volkOpts = `<option value="">–</option>`+state.voelker.filter(v=>v.status!=="aufgelöst"||v.id===qx.volkId).sort(byName).map(v=>`<option value="${esc(v.id)}" ${v.id===qx.volkId?"selected":""}>${esc(v.name)} · ${esc(standName(v.standId))}</option>`).join("");
+  const serOpts = `<option value="">–</option>`+sortSerien(state.serien).reverse().map(s=>`<option value="${esc(s.id)}" ${s.id===qx.serieId?"selected":""}>${esc(s.name)} (${fmtDate(s.umlarvtag)})</option>`).join("");
+  openModal(`<div class="row"><h2>${isNew?"Königin eintragen":"Königin "+esc(qx.nr||"")}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    ${lin.length||nachkommen.length?`<div class="lineage"><span class="sub">Abstammung:</span><span class="chip ok">${esc(qx.nr)}</span>${lin.map(l=>`<span class="sub">←</span>`+(l.q?`<span class="chip mut">${qColorDot(l.q.jahr)} ${esc(l.q.nr)}</span>`:`<span class="chip mut">${esc(l.text)}</span>`)).join("")}${nachkommen.length?`<span class="sub">· ${nachkommen.length} Töchter: ${nachkommen.slice(0,6).map(k=>esc(k.nr)).join(", ")}${nachkommen.length>6?" …":""}</span>`:""}</div>`:""}
+    <div class="fields">
+      ${F("Nummer",inp("nr",qx.nr,'required placeholder="z. B. 27-S3-07"'))}
+      ${F("Jahrgang",inp("jahr",qx.jahr||year,'type="number" min="2000" max="2100" inputmode="numeric"')+`<span class="hint">bestimmt die Zeichenfarbe</span>`)}
+      ${F("Zuchtserie",`<select id="f-serie" name="serieId">${serOpts}</select>`)}
+      ${F("Geschlüpft am",inp("schlupf",qx.schlupf||(ser?addDays(ser.umlarvtag,12):""),'type="date"'))}
+      ${F("Mutter (Nr. oder Linie)",inp("mutter",qx.mutter??ser?.zuchtmutter,'list="qnrs"')+nrs+`<span class="hint">Eine Nummer aus dem Zuchtbuch verknüpft die Abstammung.</span>`)}
+      ${F("Rasse",`<select id="f-qrasse" name="rasse">${opts(RASSEN,qx.rasse)}</select>`)}
+      ${F("Begattung",inp("begattung",qx.begattung??(ser?(ser.belegstelle||"Standbegattung"):""),'list="begatt" placeholder="Belegstelle, Standbegattung, KB"')+`<datalist id="begatt"><option value="Standbegattung"><option value="Künstliche Besamung">${[...new Set(state.serien.map(s=>s.belegstelle).filter(Boolean))].map(b=>`<option value="${esc(b)}">`).join("")}</datalist>`)}
+      ${F("Vaterseite / Drohnenvölker",inp("vater",qx.vater,'placeholder="z. B. Drohnenlinie, Belegstellenvölker"'))}
+      ${F("Begattet / Eilage seit",inp("begattetAm",qx.begattetAm,'type="date"'))}
+      ${F("Zeichenplättchen-Nr.",inp("plaettchen",qx.plaettchen,'inputmode="numeric"'))}
+      ${F("Flügel geschnitten",seg("clip",[["nein","nein"],["ja","ja"]],qx.clip||"nein"))}
+      ${F("Status",seg("status",Q_STATUS.map(x=>[x[0],x[1]]),qx.status||"unbegattet"),"full")}
+      ${F("Im Volk",`<select id="f-qvolk" name="volkId">${volkOpts}</select><span class="hint">Bei Status „im Volk“: Jahrgang und Herkunft der Königin werden beim Volk übernommen.</span>`)}
+      ${F("Abgegeben an",inp("empfaenger",qx.empfaenger,'placeholder="Name, Imkerei"'))}
+      ${F("Abgabedatum",inp("abgabe",qx.abgabe,'type="date"'))}
+      ${F("Preis",inp("preis",qx.preis,'inputmode="decimal" placeholder="€"'))}
+      ${F("Bewertung (4 = sehr gut)",`<div class="rate4">${Q_BEW.map(([k,l])=>`<div class="field"><span class="lab">${l}</span>${seg(k,[["1","1"],["2","2"],["3","3"],["4","4"]],qx[k])}</div>`).join("")}</div>`,"full")}
+      ${(()=>{const u=qx.id && state.einheiten.find(e=>e.queenId===qx.id); return u?F("Sitzt in Begattungseinheit",`<span style="padding:9px 0"><strong>${esc(u.nr)}</strong> · ${esc(u.ort||"")} · ${esc(eStat(u.status)[1])}</span>`,"full"):"";})()}
+      ${F("Notiz",`<textarea id="f-qnotiz" name="notiz">${esc(qx.notiz||"")}</textarea>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="ask-delete">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"queen", rec:qx});
+}
+
+function serieZbModal(serieId){
+  const ser = state.serien.find(s=>s.id===serieId);
+  const opts2 = sortSerien(state.serien).reverse().map(s=>`<option value="${esc(s.id)}" ${s.id===serieId?"selected":""}>${esc(s.name)} (${fmtDate(s.umlarvtag)})</option>`).join("");
+  const have = ser ? state.koeniginnen.filter(k=>k.serieId===ser.id).length : 0;
+  const n = ser ? Math.max(0,(num(ser.begattet)??num(ser.geschluepft)??0) - have) : 0;
+  const yy = ser ? addDays(ser.umlarvtag,12).slice(2,4) : year.slice(2);
+  const sn = ser ? ((/(\d+)\s*$/.exec(ser.name)||[])[1] ? "S"+/(\d+)\s*$/.exec(ser.name)[1] : "S") : "S";
+  openModal(`<div class="row"><h2>Aus Serie übernehmen</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Legt für jede Königin einen Eintrag mit Serie, Schlupfdatum, Mutter und Begattung an. Die Nummern werden fortlaufend vergeben.${have?` Aus dieser Serie stehen schon ${have} im Zuchtbuch.`:""}</p>
+    <div class="fields">
+      ${F("Serie",`<select id="f-zbserie" name="serieId">${opts2}</select>`,"full")}
+      ${F("Anzahl",inp("anzahl",String(n||""),'type="number" min="1" max="200" required inputmode="numeric"'))}
+      ${F("Status",seg("status",[["unbegattet","unbegattet"],["begattet","begattet"]],num(ser?.begattet)?"begattet":"unbegattet"))}
+      ${F("Nummern-Präfix",inp("praefix",`${yy}-${sn}-`))}
+      ${F("Erste laufende Nr.",inp("start",String(have+1),'type="number" min="0" inputmode="numeric"'))}
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Übernehmen</button></div>`,
+  {kind:"zbbulk", rec:{}});
+}
+
+async function saveQueen(body, rec){
+  const isNow = body.status==="im Volk" && body.volkId;
+  if(isNow){
+    for(const o of state.koeniginnen.filter(k=>k.id!==rec.id && k.status==="im Volk" && k.volkId===body.volkId)){
+      const ob={...o, status:"ersetzt"}; delete ob.geaendert; await store.save("koeniginnen", ob);
+    }
+    const v = state.voelker.find(x=>x.id===body.volkId);
+    const herkunft = `Eigenzucht ${body.nr}`;
+    if(v && (v.koeniginJahr!==body.jahr || v.herkunft!==herkunft)){ const vb={...v, koeniginJahr:body.jahr||v.koeniginJahr, herkunft, ...(body.rasse?{rasse:body.rasse}:{})}; delete vb.geaendert; await store.save("voelker", vb); }
+  }
+  await store.save("koeniginnen", body);
+}
+
+async function zbCsv(){
+  const head=["Nr","Jahrgang","Farbe","Serie","Geschlüpft","Mutter","Rasse","Begattung","Vaterseite","Begattet seit","Plättchen","Flügel geschnitten","Status","Volk","Abgegeben an","Abgabedatum","Preis",...Q_BEW.map(b=>b[1]),"Durchschnitt","Notiz"];
+  const rows=sortQueens(state.koeniginnen).map(x=>[x.nr,x.jahr,queenColor(x.jahr)?.[0]||"",state.serien.find(s=>s.id===x.serieId)?.name||"",x.schlupf?fmtDate(x.schlupf):"",x.mutter,x.rasse,x.begattung,x.vater,x.begattetAm?fmtDate(x.begattetAm):"",x.plaettchen,x.clip,qStatus(x.status)[1],x.volkId?volkName(x.volkId):"",x.empfaenger,x.abgabe?fmtDate(x.abgabe):"",x.preis,...Q_BEW.map(([k])=>x[k]||""),qAvg(x)!=null?fmtNum(qAvg(x)):"",x.notiz]);
+  saveCsv(`zuchtbuch-${todayISO()}.csv`,[head,...rows]);
+}
+
+// ---------- Begattungseinheiten ----------
+const E_TYPEN = ["Apidea","Mini Plus","EWK","Kieler","2-Waben-Kasten","Ableger"];
+const E_STATUS = [
+  ["leer","leer","var(--muted)"],
+  ["befuellt","befüllt, ohne Zelle","var(--q-blau)"],
+  ["zelle","Zelle eingesetzt","var(--accent)"],
+  ["unbegattet","Königin unbegattet","var(--warn)"],
+  ["begattet","begattet","var(--ok)"]
+];
+const eStat = k => E_STATUS.find(x=>x[0]===k) || E_STATUS[0];
+const sortUnits = arr => arr.slice().sort((a,b)=>(a.nr||"").localeCompare(b.nr||"","de",{numeric:true}));
+const serieById = id => state.serien.find(s=>s.id===id);
+const queenById = id => state.koeniginnen.find(q=>q.id===id);
+function eHint(u){
+  const t=todayISO(); const ser=serieById(u.serieId);
+  if(u.status==="zelle"){ const sl = ser ? addDays(ser.umlarvtag,12) : (u.zelleAm?addDays(u.zelleAm,2):null);
+    if(!sl) return null; const d=daysUntil(sl);
+    return d<-1 ? ["warn",`Schlupf prüfen (fällig ${fmtDate(sl)})`] : ["mut", d<=0?"Schlupf heute/gestern":`Schlupf ~${fmtDate(sl)}`]; }
+  if(u.status==="unbegattet"){ const sl=u.schlupfAm || (ser?addDays(ser.umlarvtag,12):null); if(!sl) return null;
+    const alt=daysSince(sl); if(alt>=30) return ["bad",`seit ${alt} Tagen unbegattet`]; if(alt>=16) return ["warn","Begattungskontrolle fällig"]; return ["mut",`Kontrolle ab ${fmtDate(addDays(sl,16))}`]; }
+  if(u.status==="begattet" && u.begattetAm){ const d=daysSince(u.begattetAm); return d>=14 ? ["warn",`seit ${d} Tagen begattet, verwerten`] : ["mut",`begattet seit ${fmtDate(u.begattetAm)}`]; }
+  if(u.status==="befuellt" && u.befuelltAm){ const d=daysSince(u.befuelltAm); return d>=4 ? ["warn",`seit ${d} Tagen ohne Zelle`] : ["mut",`befüllt ${fmtDate(u.befuelltAm)}`]; }
+  return null;
+}
+function eTile(u){
+  const st=eStat(u.status), q=queenById(u.queenId), ser=serieById(u.serieId), h=eHint(u);
+  return `<div class="eunit ${state.esel.has(u.id)?"sel":""}" style="--ec:${st[2]}" data-act="edit-unit" data-id="${esc(u.id)}" tabindex="0" role="button" aria-label="Einheit ${esc(u.nr)}">
+    <input type="checkbox" name="esel" value="${esc(u.id)}" ${state.esel.has(u.id)?"checked":""} aria-label="${esc(u.nr)} auswählen">
+    <span class="enr">${esc(u.nr)}${q?qColorDot(q.jahr):""}${exChip(u)}</span>
+    <span class="et">${esc(u.typ||"")}${ser?" · "+esc(ser.name):""}${q?" · "+esc(q.nr):""}</span>
+    <span class="es">${esc(st[1])}</span>
+    ${h?`<span class="eh ${h[0]}">${esc(h[1])}</span>`:""}
+  </div>`;
+}
+function viewEinheiten(){
+  const all = state.einheiten;
+  for(const id of [...state.esel]) if(!all.some(u=>u.id===id)) state.esel.delete(id);
+  const orte = [...new Set(all.map(u=>u.ort||"ohne Standort"))].sort((a,b)=>a.localeCompare(b,"de"));
+  if(state.eOrt!=="alle" && !orte.includes(state.eOrt)) state.eOrt="alle";
+  let h = `<div class="row"><h2>Begattungseinheiten</h2><span class="spacer"></span>
+    ${all.some(u=>u.beispiel)?`<button class="btn ghost" data-act="clear-e-examples">Beispiele entfernen</button>`:""}
+    <button class="btn primary" data-act="new-units">+ Einheiten</button></div>`;
+  if(!all.length) return h + `<div class="empty"><h3>Noch keine Begattungseinheiten</h3><p>Lege deine Apideas, Mini Plus, EWK oder Kieler mit Nummer und Standort an. Danach siehst du auf einen Blick, welche Einheit befüllt ist, wo eine Zelle sitzt, welche Königin noch unbegattet ist und wo die Begattungskontrolle fällig ist. Arbeiten wie Befüllen oder Zellen einsetzen erledigst du für viele Einheiten auf einmal.</p>
+    <div class="row"><button class="btn primary" data-act="new-units">Einheiten anlegen</button><button class="btn" data-act="e-examples">Mit Beispielen ausprobieren</button></div></div>`;
+  const cnt = k => all.filter(u=>u.status===k).length;
+  const due = all.filter(u=>{ const x=eHint(u); return x && x[0]!=="mut"; }).length;
+  h += `<div class="vsum">${E_STATUS.map(([k,l,c])=>`<button type="button" data-act="e-status" data-id="${k}" aria-pressed="${state.eStatus===k}" style="--c:${c}"><b>${cnt(k)}</b><span>${esc(l)}</span></button>`).join("")}
+    <button type="button" data-act="e-status" data-id="faellig" aria-pressed="${state.eStatus==="faellig"}" style="--c:var(--bad)"><b>${due}</b><span>brauchen Arbeit</span></button></div>`;
+  const begattet = all.filter(u=>u.status==="begattet").length, mitK = all.filter(u=>u.status==="begattet"||u.status==="unbegattet").length;
+  h += `<div class="row"><span class="sub">${all.length} Einheiten · ${all.length?Math.round((all.length-cnt("leer"))/all.length*100):0} % belegt${mitK?` · ${begattet} von ${mitK} Königinnen begattet`:""}</span><span class="spacer"></span>
+    ${state.eStatus!=="alle"?`<button class="btn ghost" data-act="e-status" data-id="alle">Alle zeigen</button>`:""}
+    <select id="eort" style="width:auto" aria-label="Standort"><option value="alle">Alle Standorte</option>${orte.map(o=>`<option ${state.eOrt===o?"selected":""}>${esc(o)}</option>`).join("")}</select></div>`;
+  const list = all.filter(u=>(state.eStatus==="alle" || (state.eStatus==="faellig" ? (eHint(u)||["mut"])[0]!=="mut" : u.status===state.eStatus)) && (state.eOrt==="alle" || (u.ort||"ohne Standort")===state.eOrt));
+  const groups = orte.filter(o=>state.eOrt==="alle"||o===state.eOrt).map(o=>({o, us:sortUnits(list.filter(u=>(u.ort||"ohne Standort")===o))})).filter(g=>g.us.length);
+  if(!groups.length) h += `<div class="empty"><p>Keine Einheiten in dieser Auswahl.</p></div>`;
+  h += groups.map(g=>`<section class="group"><div class="group-head"><h3>${esc(g.o)}</h3><span class="sub">${g.us.length} Einheiten</span><span class="spacer"></span><button class="btn ghost" data-act="e-select-group" data-id="${esc(g.o)}">Alle auswählen</button></div>
+    <div class="egrid">${g.us.map(eTile).join("")}</div></section>`).join("");
+  const n=state.esel.size;
+  if(n) h += `<div class="ebar" role="toolbar" aria-label="Aktionen für ausgewählte Einheiten"><strong>${n} ausgewählt</strong><span class="spacer"></span>
+    ${[["befuellen","Befüllen"],["zelle","Zellen einsetzen"],["zusetzen","Königin zusetzen"],["geschluepft","Geschlüpft"],["begattet","Begattet"],["verlust","Königin verloren"],["ort","Standort ändern"],["leeren","Auflösen"]].map(([a,l])=>`<button class="btn" data-act="e-action" data-id="${a}">${l}</button>`).join("")}
+    <button class="btn" data-act="e-clear-sel">Auswahl aufheben</button></div>`;
+  return h;
+}
+
+function eBulkModal(){
+  const orte = [...new Set([...state.staende.map(s=>s.name), ...state.serien.map(s=>s.belegstelle).filter(Boolean), ...state.einheiten.map(u=>u.ort).filter(Boolean)])];
+  const n = state.einheiten.length;
+  openModal(`<div class="row"><h2>Einheiten anlegen</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Typ",`<select id="f-etyp" name="typ">${opts(E_TYPEN,"Apidea",false)}</select>`)}
+      ${F("Anzahl",inp("anzahl","10",'type="number" min="1" max="200" required inputmode="numeric"'))}
+      ${F("Nummern-Präfix",inp("praefix","A-"))}
+      ${F("Erste Nr.",inp("start",String(n+1),'type="number" min="0" inputmode="numeric"'))}
+      ${F("Standort",inp("ort",orte[0]||"",'list="eorte" placeholder="Stand oder Belegstelle"')+`<datalist id="eorte">${orte.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>`,"full")}
+      ${F("Zustand",seg("status",[["leer","leer"],["befuellt","schon befüllt"],["begattet","mit begatteter Königin"],["unbegattet","mit unbegatteter Königin"]],"leer"),"full")}
+      <p class="hint field full" style="margin:0">Mit Königin: Jede bekommt automatisch einen Zuchtbuch-Eintrag (Nummer z. B. ${todayISO().slice(2,4)}-E-01), den du im Zuchtbuch ergänzen kannst.</p>
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Anlegen</button></div>`,
+  {kind:"ebulk", rec:{}});
+}
+
+const E_ACTION_LABEL = {zusetzen:"Königin zusetzen", befuellen:"Befüllen", zelle:"Zellen einsetzen", geschluepft:"Königinnen geschlüpft", begattet:"Begattung festgestellt", verlust:"Königin verloren", ort:"Standort ändern", leeren:"Einheiten auflösen", entnehmen:"Königin entnehmen"};
+function eActionModal(action, ids){
+  const units = ids.map(id=>state.einheiten.find(u=>u.id===id)).filter(Boolean);
+  const orte = [...new Set([...state.staende.map(s=>s.name), ...state.serien.map(s=>s.belegstelle).filter(Boolean), ...state.einheiten.map(u=>u.ort).filter(Boolean)])];
+  const serOpts = sortSerien(state.serien).reverse().map(s=>`<option value="${esc(s.id)}">${esc(s.name)} · Umlarven ${fmtDate(s.umlarvtag)} · Schlupf ${fmtDate(addDays(s.umlarvtag,12))}</option>`).join("");
+  const volkOpts = `<option value="">–</option>`+state.voelker.filter(v=>v.status!=="aufgelöst").sort(byName).map(v=>`<option value="${esc(v.id)}">${esc(v.name)} · ${esc(standName(v.standId))}</option>`).join("");
+  const hasZelle = units.filter(u=>u.status==="zelle").length;
+  let extra="", note="";
+  if(action==="zelle") extra = state.serien.length ? F("Aus Serie",`<select id="f-eserie" name="serieId">${serOpts}</select>`,"full") : `<p class="sub field full">Lege zuerst unter „Zucht“ eine Serie an.</p>`;
+  if(action==="geschluepft"){ extra = F("Zuchtbuch",`<label class="row" style="gap:8px"><input type="checkbox" id="f-ezb" name="zb" value="ja" checked style="width:18px;height:18px">Für jede Königin einen Zuchtbuch-Eintrag anlegen</label>`,"full"); note = hasZelle<units.length ? `Nur Einheiten mit eingesetzter Zelle werden geändert (${hasZelle} von ${units.length}).` : ""; }
+  if(action==="begattet"){ note = "Verknüpfte Königinnen im Zuchtbuch werden auf „begattet“ gesetzt.";
+    extra = F("Zuchtbuch",`<label class="row" style="gap:8px"><input type="checkbox" id="f-ezb" name="zb" value="ja" checked style="width:18px;height:18px">Wo noch keine Königin verknüpft ist, einen Zuchtbuch-Eintrag anlegen</label>`,"full"); }
+  if(action==="zusetzen"){
+    const linked = new Set(state.einheiten.map(x=>x.queenId).filter(Boolean));
+    const frei = sortQueens(state.koeniginnen.filter(q=>(q.status==="begattet"||q.status==="unbegattet") && !linked.has(q.id)));
+    const ser0 = sortSerien(state.serien).reverse()[0];
+    const pre = `${todayISO().slice(2,4)}-E-`;
+    const startNr = (()=>{ let i=1; while(queenByNr(pre+String(i).padStart(2,"0"))) i++; return i; })();
+    const serOpts2 = `<option value="">– keine Serie –</option>`+sortSerien(state.serien).reverse().map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${fmtDate(x.umlarvtag)})</option>`).join("");
+    note = units.some(u=>!(u.status==="leer"||u.status==="befuellt")) ? "Einheiten, in denen schon eine Zelle oder Königin sitzt, werden übersprungen." : "";
+    extra = (units.length===1 && frei.length ? F("Königin",seg("quelle",[["neu","neu ins Zuchtbuch"],["vorhanden","schon im Zuchtbuch"]],"neu"),"full")
+        + F("Vorhandene Königin",`<select id="f-eq" name="queenId"><option value="">–</option>${frei.map(q=>`<option value="${esc(q.id)}">${esc(q.nr)} · ${esc(q.jahr||"")} · ${esc(qStatus(q.status)[1])}</option>`).join("")}</select><span class="hint">Nur bei „schon im Zuchtbuch“.</span>`,"full") : "")
+      + F("Status der Königin",seg("qstatus",[["begattet","begattet"],["unbegattet","unbegattet"]],"begattet"),"full")
+      + F("Nummern-Präfix",inp("praefix",pre)) + F(units.length===1?"Nr.":"Erste laufende Nr.",inp("start",String(startNr),'type="number" min="0" inputmode="numeric"'))
+      + F("Jahrgang",inp("jahr",year,'type="number" min="2000" max="2100" inputmode="numeric"')) + F("Serie",`<select id="f-eqser" name="serieId">${serOpts2}</select>`)
+      + F("Mutter / Linie",inp("mutter","",'list="qnrs2"')+`<datalist id="qnrs2">${state.koeniginnen.map(k=>`<option value="${esc(k.nr)}">`).join("")}</datalist>`)
+      + F("Begattung",inp("begattung","",'placeholder="Belegstelle, Standbegattung …"'));
+  }
+  if(action==="verlust") note = "Verknüpfte Königinnen werden im Zuchtbuch auf „verloren“ gesetzt. Die Einheiten bleiben befüllt und können eine neue Zelle bekommen.";
+  if(action==="ort") extra = F("Neuer Standort",inp("ort","",'list="eorte2" required')+`<datalist id="eorte2">${orte.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>`,"full");
+  if(action==="leeren") note = "Die Einheiten werden als leer markiert. Sitzt noch eine Königin darin, entnimm sie vorher.";
+  if(action==="entnehmen") extra = F("Königin kommt",seg("ziel",[["im Volk","in ein Volk"],["abgegeben","abgegeben / verkauft"],["begattet","in Reserve (bleibt im Zuchtbuch begattet)"]],"im Volk"),"full")
+      + F("Volk",`<select id="f-evolk" name="volkId">${volkOpts}</select>`) + F("Abgegeben an",inp("empfaenger","")) 
+      + F("Einheit danach",seg("danach",[["befuellt","bleibt befüllt (neue Zelle)"],["leer","auflösen"]],"befuellt"),"full");
+  openModal(`<div class="row"><h2>${esc(E_ACTION_LABEL[action]||action)}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">${units.length===1?"Einheit "+esc(units[0].nr):units.length+" Einheiten: "+esc(units.slice(0,12).map(u=>u.nr).join(", "))+(units.length>12?" …":"")}${note?"<br>"+esc(note):""}</p>
+    <div class="fields">${F("Datum",inp("datum",todayISO(),'type="date" required'))}${extra}</div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Übernehmen</button></div>`,
+  {kind:"eaction", rec:{}, action, ids});
+}
+
+function unitModal(u){
+  const st=eStat(u.status), q=queenById(u.queenId), ser=serieById(u.serieId);
+  const acts = {leer:["zusetzen","befuellen"], befuellt:["zelle","zusetzen","leeren"], zelle:["geschluepft","verlust"], unbegattet:["begattet","verlust"], begattet:["entnehmen","verlust"]}[u.status||"leer"]||[];
+  const orte = [...new Set([...state.staende.map(s=>s.name), ...state.einheiten.map(x=>x.ort).filter(Boolean)])];
+  openModal(`<div class="row"><h2>Einheit ${esc(u.nr)}</h2><span class="chip" style="color:${st[2]}">${esc(st[1])}</span><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    ${ser||q?`<p style="margin:0">${ser?"Serie "+esc(ser.name):""}${q?` · Königin <button type="button" class="btn ghost" style="padding:0;font:inherit;color:var(--accent)" data-act="edit-queen" data-id="${esc(q.id)}">${esc(q.nr)}</button> (${esc(qStatus(q.status)[1])})`:""}</p>`:""}
+    <div class="row">${acts.map(a=>`<button class="btn ${a==="verlust"||a==="leeren"?"":"primary"}" type="button" data-act="e-action-one" data-id="${a}">${esc(E_ACTION_LABEL[a])}</button>`).join("")}</div>
+    <div class="fields">
+      ${F("Nummer",inp("nr",u.nr,'required'))}
+      ${F("Typ",`<select id="f-etyp1" name="typ">${opts(E_TYPEN,u.typ,false)}</select>`)}
+      ${F("Standort",inp("ort",u.ort,'list="eorte3"')+`<datalist id="eorte3">${orte.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>`)}
+      ${F("Zyklen genutzt",`<span class="val" style="padding:9px 0">${esc(u.zyklen||0)}</span>`)}
+      ${F("Notiz",`<textarea id="f-enotiz" name="notiz">${esc(u.notiz||"")}</textarea>`,"full")}
+    </div>
+    ${(u.verlauf||[]).length?`<div><span class="lab sub">Verlauf</span><div class="evlog">${(u.verlauf||[]).slice().reverse().map(v=>`<div><span>${fmtDate(v.datum)}</span><span>${esc(v.text)}</span></div>`).join("")}</div></div>`:""}
+    <div id="confirm-slot"></div>
+    <div class="row"><button class="btn danger" type="button" data-act="ask-delete">Löschen</button><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"unit", rec:u});
+}
+
+const withLog = (u, datum, text) => [...(u.verlauf||[]), {datum, text}].slice(-40);
+function nextQueenNr(ser, used){
+  const yy = addDays(ser.umlarvtag,12).slice(2,4); const m=/(\d+)\s*$/.exec(ser.name||""); const pre = `${yy}-${m?"S"+m[1]:"S"}-`;
+  let i = state.koeniginnen.filter(k=>k.serieId===ser.id).length + 1;
+  while(queenByNr(pre+String(i).padStart(2,"0")) || used.has(pre+String(i).padStart(2,"0"))) i++;
+  const nr = pre+String(i).padStart(2,"0"); used.add(nr); return nr;
+}
+function nextFreeNr(pre, start, used){
+  let i=Math.max(0,start); const mk=k=>pre+String(k).padStart(2,"0");
+  while(queenByNr(mk(i)) || used.has(mk(i))) i++;
+  used.add(mk(i)); return mk(i);
+}
+async function updQueen(id, patch){ const q=queenById(id); if(!q) return; const b={...q, ...patch}; delete b.geaendert; await store.save("koeniginnen", b); }
+async function applyEAction(action, ids, d){
+  const datum = d.datum || todayISO(); const used=new Set(); let n=0;
+  for(const id of ids){
+    const u0 = state.einheiten.find(x=>x.id===id); if(!u0) continue;
+    let u = {...u0}; delete u.geaendert;
+    const clearQ = () => { delete u.queenId; delete u.zelleAm; delete u.schlupfAm; delete u.begattetAm; };
+    if(action==="befuellen"){ if(u.status!=="leer" && u.status!=="befuellt") continue; u.status="befuellt"; u.befuelltAm=datum; delete u.serieId; clearQ(); u.verlauf=withLog(u,datum,"befüllt"); }
+    else if(action==="zelle"){ const ser=serieById(d.serieId); if(!ser || !(u.status==="befuellt"||u.status==="leer")) continue;
+      u.status="zelle"; u.serieId=ser.id; clearQ(); u.zelleAm=datum; u.zyklen=(num(u.zyklen)||0)+1; u.verlauf=withLog(u,datum,`Zelle aus ${ser.name} eingesetzt`); }
+    else if(action==="geschluepft"){ if(u.status!=="zelle") continue; const ser=serieById(u.serieId);
+      u.status="unbegattet"; u.schlupfAm=datum;
+      if(d.zb==="ja" && ser){ const nr=nextQueenNr(ser,used); const qid = await store.save("koeniginnen",{nr, jahr:datum.slice(0,4), serieId:ser.id, schlupf:datum, mutter:ser.zuchtmutter||"", begattung:ser.belegstelle||u.ort||"Standbegattung", status:"unbegattet", notiz:`Begattungseinheit ${u.nr}`, ...(u.beispiel?{beispiel:true}:{})}); u.queenId=qid; u.verlauf=withLog(u,datum,`Königin ${nr} geschlüpft`); }
+      else u.verlauf=withLog(u,datum,"Königin geschlüpft"); }
+    else if(action==="begattet"){ if(u.status!=="unbegattet" && u.status!=="zelle") continue; u.status="begattet"; u.begattetAm=datum;
+      if(u.queenId && queenById(u.queenId)) { await updQueen(u.queenId,{status:"begattet", begattetAm:datum}); u.verlauf=withLog(u,datum,"Eilage, begattet"); }
+      else if(d.zb==="ja"){ const ser=serieById(u.serieId);
+        const nr = ser ? nextQueenNr(ser,used) : nextFreeNr(`${datum.slice(2,4)}-E-`, 1, used);
+        const sl = u.schlupfAm || (ser?addDays(ser.umlarvtag,12):"");
+        u.queenId = await store.save("koeniginnen",{nr, jahr:(sl||datum).slice(0,4), ...(ser?{serieId:ser.id, mutter:ser.zuchtmutter||""}:{}), ...(sl?{schlupf:sl}:{}), begattung:ser?.belegstelle||u.ort||"Standbegattung", status:"begattet", begattetAm:datum, notiz:`Begattungseinheit ${u.nr}`, ...(u.beispiel?{beispiel:true}:{})});
+        u.verlauf=withLog(u,datum,`Eilage, begattet · Königin ${nr} ins Zuchtbuch`); }
+      else u.verlauf=withLog(u,datum,"Eilage, begattet"); }
+    else if(action==="zusetzen"){ if(!(u.status==="leer"||u.status==="befuellt")) continue;
+      let q=null;
+      if(d.quelle==="vorhanden" && d.queenId){ q=queenById(d.queenId); }
+      if(q){ if(q.status!=="begattet" && q.status!=="unbegattet") await updQueen(q.id,{status:d.qstatus||"begattet"}); u.queenId=q.id; }
+      else {
+        const ser=serieById(d.serieId);
+        const nr = nextFreeNr(d.praefix||"", parseInt(d.start||"1",10)||1, used);
+        const st = d.qstatus||"begattet";
+        u.queenId = await store.save("koeniginnen",{nr, jahr:d.jahr||datum.slice(0,4), ...(ser?{serieId:ser.id, schlupf:addDays(ser.umlarvtag,12)}:{}), mutter:d.mutter||ser?.zuchtmutter||"", begattung:d.begattung||ser?.belegstelle||"", status:st, ...(st==="begattet"?{begattetAm:datum}:{}), notiz:`Begattungseinheit ${u.nr}`, ...(u.beispiel?{beispiel:true}:{})});
+        q={nr, status:st};
+      }
+      const st = q.status==="unbegattet" || (d.qstatus==="unbegattet" && d.quelle!=="vorhanden") ? "unbegattet" : "begattet";
+      u.status=st; if(st==="begattet") u.begattetAm=datum; else u.schlupfAm=datum;
+      if(d.serieId) u.serieId=d.serieId; u.zyklen=(num(u.zyklen)||0)+1;
+      u.verlauf=withLog(u,datum,`Königin ${q.nr} zugesetzt (${st})`); }
+    else if(action==="verlust"){ if(!["zelle","unbegattet","begattet"].includes(u.status)) continue;
+      if(u.queenId) await updQueen(u.queenId,{status:"verloren"}); u.status="befuellt"; u.befuelltAm=datum; clearQ(); u.verlauf=withLog(u,datum,u0.status==="zelle"?"Zelle nicht geschlüpft":"Königin verloren"); }
+    else if(action==="ort"){ if(!d.ort) continue; u.verlauf=withLog(u,datum,`nach ${d.ort} gebracht`); u.ort=d.ort; }
+    else if(action==="leeren"){ u.status="leer"; delete u.serieId; clearQ(); delete u.befuelltAm; u.verlauf=withLog(u,datum,"aufgelöst"); }
+    else if(action==="entnehmen"){ if(!u.queenId && u.status!=="begattet") continue; const q=queenById(u.queenId);
+      if(q){ const qb={...q, ...(q.begattetAm?{}:{begattetAm:u.begattetAm||datum})}; delete qb.geaendert;
+        if(d.ziel==="im Volk"){ qb.status="im Volk"; qb.volkId=d.volkId; await saveQueen(qb, q); }
+        else if(d.ziel==="abgegeben"){ qb.status="abgegeben"; qb.empfaenger=d.empfaenger||qb.empfaenger||""; qb.abgabe=datum; await store.save("koeniginnen", qb); }
+        else { qb.status="begattet"; await store.save("koeniginnen", qb); } }
+      const ziel = d.ziel==="im Volk" ? "in "+volkName(d.volkId) : d.ziel==="abgegeben" ? "abgegeben"+(d.empfaenger?" an "+d.empfaenger:"") : "in Reserve";
+      u.verlauf=withLog(u,datum,`Königin${q?" "+q.nr:""} entnommen, ${ziel}`);
+      if(d.danach==="leer"){ u.status="leer"; delete u.befuelltAm; } else { u.status="befuellt"; u.befuelltAm=datum; }
+      delete u.serieId; clearQ(); }
+    await store.save("einheiten", u); n++;
+  }
+  return n;
+}
+
+async function loadEExamples(){
+  const t=todayISO(); const ser = sortSerien(state.serien).filter(s=>s.umlarvtag<=t).reverse();
+  const sA = ser[0], sB = ser[1];
+  const mk = (i,ort,status,extra={}) => ({nr:"A-"+String(i).padStart(2,"0"), typ:"Apidea", ort, status, zyklen:1, verlauf:[{datum:t,text:"Beispiel angelegt"}], beispiel:true, ...extra});
+  const U=[
+    mk(1,"Obstgarten","begattet",{serieId:sB?.id, schlupfAm:addDays(t,-20), begattetAm:addDays(t,-6)}),
+    mk(2,"Obstgarten","begattet",{serieId:sB?.id, schlupfAm:addDays(t,-20), begattetAm:addDays(t,-15)}),
+    mk(3,"Obstgarten","unbegattet",{serieId:sB?.id, schlupfAm:addDays(t,-18)}),
+    mk(4,"Obstgarten","unbegattet",{serieId:sA?.id, schlupfAm:addDays(t,-5)}),
+    mk(5,"Obstgarten","zelle",{serieId:sA?.id, zelleAm:addDays(t,-1)}),
+    mk(6,"Obstgarten","zelle",{serieId:sA?.id, zelleAm:addDays(t,-1)}),
+    mk(7,"Belegstelle Bergtal","unbegattet",{serieId:sB?.id, schlupfAm:addDays(t,-10)}),
+    mk(8,"Belegstelle Bergtal","unbegattet",{serieId:sB?.id, schlupfAm:addDays(t,-10)}),
+    mk(9,"Obstgarten","befuellt",{befuelltAm:addDays(t,-5)}),
+    mk(10,"Obstgarten","befuellt",{befuelltAm:addDays(t,-1)}),
+    mk(11,"Obstgarten","leer",{zyklen:0}),
+    mk(12,"Obstgarten","leer",{zyklen:0})
+  ];
+  for(const u of U){ if(!u.serieId) delete u.serieId; await store.save("einheiten",u); }
+  toast("Beispieleinheiten geladen");
+}
+async function clearEExamples(){ for(const u of state.einheiten.filter(x=>x.beispiel)) await store.remove("einheiten",u.id); state.esel.clear(); toast("Beispieleinheiten entfernt"); }
+
+
+// =====================================================================
+// OneDrive-Abgleich (Microsoft Graph, App-Ordner „Apps/Stockkarte“)
+// =====================================================================
+// Anwendungs-ID aus der Microsoft-Entra-Registrierung. Kann hier fest eingetragen oder in der App eingegeben werden.
+const ONEDRIVE_CLIENT_ID = "";
+const OD_SCOPES = ["Files.ReadWrite.AppFolder"];
+const OD_FILE = "stockkarte-daten.json";
+const GRAPH = "https://graph.microsoft.com/v1.0/me/drive/special/approot";
+const Sync = {
+  msal:null, status:"aus", msg:"", last:null, timer:null, running:false, again:false,
+  tombs:{}, oben:new Set(), weg:new Set(),
+  cfg(){ try{ return JSON.parse(localStorage.getItem("stockkarte-onedrive")||"{}"); }catch(e){ return {}; } },
+  setCfg(c){ try{ localStorage.setItem("stockkarte-onedrive", JSON.stringify(c)); }catch(e){} },
+  clientId(){ return ONEDRIVE_CLIENT_ID || this.cfg().clientId || ""; },
+  redirectUri(){ return location.origin + location.pathname.replace(/index\.html$/,""); },
+  connected(){ return !!(this.msal && this.msal.getActiveAccount() && this.cfg().aktiv); },
+  account(){ return this.msal?.getActiveAccount()?.username || ""; },
+  tomb(coll,id){ (this.tombs[coll] ||= {})[id] = new Date().toISOString(); this.saveMeta(); },
+  fotoWeg(id){ this.weg.add(id); this.oben.delete(id); this.saveMeta(); },
+  saveMeta(){ if(!IDB.db) return; IDB.put("meta","sync",{tombs:this.tombs, oben:[...this.oben], weg:[...this.weg], last:this.last}).catch(()=>{}); },
+  pill(){
+    const el=$("#syncpill"); if(!el) return;
+    const map={aus:["","OneDrive"], busy:["busy","Abgleich …"], ok:["ok","OneDrive ✓"], offline:["warn","Offline"], login:["warn","Anmelden"], fehler:["bad","OneDrive Fehler"]};
+    const [c,t]=map[this.status]||map.aus; el.className="syncpill "+c; el.textContent=t;
+    el.title = this.status==="ok" && this.last ? "Zuletzt abgeglichen "+new Date(this.last).toLocaleString("de-AT") : (this.msg||"");
+    if(modalCtx?.kind==="onedrive"){ const st=$("#od-status"); if(st) st.innerHTML=this.statusHtml(); }
+  },
+  set(status,msg=""){ this.status=status; this.msg=msg; this.pill(); },
+  statusHtml(){
+    if(!this.clientId()) return "Noch nicht eingerichtet.";
+    if(!this.connected()) return this.status==="login" ? "Bitte anmelden." : "Nicht verbunden.";
+    const t = this.last ? new Date(this.last).toLocaleString("de-AT") : "noch nie";
+    return `Verbunden als <strong>${esc(this.account())}</strong>. Zuletzt abgeglichen: ${esc(t)}.${this.msg?`<br><span style="color:var(--warn)">${esc(this.msg)}</span>`:""}`;
+  },
+
+  async start(){
+    if(IDB.db){ try{ const m=await IDB.get("meta","sync"); if(m){ this.tombs=m.tombs||{}; this.oben=new Set(m.oben||[]); this.weg=new Set(m.weg||[]); this.last=m.last||null; } }catch(e){} }
+    this.pill();
+    if(!location.protocol.startsWith("http")){ return; }
+    if(!this.clientId() || !window.msal) { if(this.cfg().aktiv && !window.msal) this.set("offline","Anmeldedienst nicht erreichbar"); return; }
+    try{
+      this.msal = new msal.PublicClientApplication({ auth:{ clientId:this.clientId(), authority:"https://login.microsoftonline.com/consumers", redirectUri:this.redirectUri() }, cache:{ cacheLocation:"localStorage" } });
+      await this.msal.initialize();
+      const r = await this.msal.handleRedirectPromise();
+      if(r && r.account){ this.msal.setActiveAccount(r.account); const c=this.cfg(); c.aktiv=true; this.setCfg(c); toast("Mit OneDrive verbunden"); }
+      else { const a=this.msal.getAllAccounts()[0]; if(a) this.msal.setActiveAccount(a); }
+    }catch(e){ this.set("fehler","Anmeldung fehlgeschlagen: "+(e.errorMessage||e.message||e)); return; }
+    if(!this.connected()) { this.pill(); return; }
+    window.addEventListener("online", ()=>this.schedule(500));
+    document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") this.schedule(500); });
+    setInterval(()=>{ if(document.visibilityState==="visible") this.schedule(0); }, 120000);
+    this.run();
+  },
+  schedule(ms=2500){ if(!this.connected()) return; clearTimeout(this.timer); this.timer=setTimeout(()=>this.run(), ms); },
+  async login(){
+    const id = this.clientId(); if(!id){ toast("Bitte zuerst die Anwendungs-ID eintragen."); return; }
+    if(!this.msal){ await this.start(); }
+    if(!this.msal){ toast("Anmeldung ist hier nicht möglich."); return; }
+    const c=this.cfg(); c.aktiv=true; this.setCfg(c);
+    await this.msal.loginRedirect({ scopes:OD_SCOPES, prompt:"select_account" });
+  },
+  async logout(){
+    const c=this.cfg(); c.aktiv=false; this.setCfg(c);
+    this.set("aus"); toast("OneDrive getrennt. Deine Daten bleiben auf diesem Gerät.");
+  },
+  async token(){
+    const account=this.msal?.getActiveAccount(); if(!account) throw {code:"login"};
+    try{ return (await this.msal.acquireTokenSilent({scopes:OD_SCOPES, account})).accessToken; }
+    catch(e){ if(e instanceof msal.InteractionRequiredAuthError || /interaction_required|login_required|consent_required/.test(e.errorCode||"")) throw {code:"login"}; throw e; }
+  },
+  async g(path, opts={}, raw=false){
+    const t = await this.token();
+    const r = await fetch(path.startsWith("http")?path:GRAPH+path, {...opts, headers:{...(opts.headers||{}), Authorization:"Bearer "+t}});
+    if(raw) return r;
+    if(r.status===401) throw {code:"login"};
+    return r;
+  },
+
+  // ---- Zusammenführen: pro Datensatz gewinnt die neuere Änderung, Löschungen über Grabsteine ----
+  merge(a, b){
+    const out={daten:{}, geloescht:{}};
+    for(const c of COLLS){
+      const t = {...(a.geloescht?.[c]||{})}; for(const [id,ts] of Object.entries(b.geloescht?.[c]||{})) if(!t[id] || ts>t[id]) t[id]=ts;
+      const m = new Map();
+      for(const r of [...(a.daten?.[c]||[]), ...(b.daten?.[c]||[])]){ const o=m.get(r.id); if(!o || (r.geaendert||"")>(o.geaendert||"")) m.set(r.id,r); }
+      out.daten[c] = [...m.values()].filter(r=>!(t[r.id] && t[r.id] >= (r.geaendert||"")));
+      const grenze = new Date(Date.now()-200*864e5).toISOString();
+      out.geloescht[c] = Object.fromEntries(Object.entries(t).filter(([,ts])=>ts>grenze));
+    }
+    return out;
+  },
+  localDoc(){ return {daten:Object.fromEntries(COLLS.map(c=>[c,state[c]])), geloescht:this.tombs}; },
+  sig(doc){ return COLLS.map(c=>(doc.daten[c]||[]).map(r=>r.id+"@"+(r.geaendert||"")).sort().join(",")).join("|")+"#"+COLLS.map(c=>Object.keys(doc.geloescht?.[c]||{}).sort().join(",")).join("|"); },
+
+  async run(force=false){
+    if(!this.connected()) return;
+    if(this.running){ this.again=true; return; }
+    if(!navigator.onLine){ this.set("offline","Kein Netz. Änderungen werden später abgeglichen."); return; }
+    this.running=true; this.set("busy");
+    try{
+      for(let versuch=0; versuch<3; versuch++){
+        const meta = await this.g(`:/${OD_FILE}`);
+        let remote=null, etag=null;
+        if(meta.ok){ const m=await meta.json(); etag=m.eTag; const dl=await fetch(m["@microsoft.graph.downloadUrl"]); if(!dl.ok) throw new Error("Download "+dl.status); remote=await dl.json(); }
+        else if(meta.status!==404) throw new Error("OneDrive "+meta.status);
+        const local = this.localDoc();
+        const merged = force || !remote ? local : this.merge(local, {daten:remote.daten||{}, geloescht:remote.geloescht||{}});
+        // lokal übernehmen (mit allem, was inzwischen hier geändert wurde)
+        const now = this.merge(merged, this.localDoc());
+        if(this.sig(now)!==this.sig(local)){
+          for(const c of COLLS){ state[c]=now.daten[c]; await IDB.put("daten",c,state[c]); }
+          this.tombs = now.geloescht; render();
+        } else this.tombs = now.geloescht;
+        // hochladen, wenn OneDrive nicht schon diesen Stand hat
+        if(!remote || force || this.sig(now)!==this.sig({daten:remote.daten||{}, geloescht:remote.geloescht||{}})){
+          const body = JSON.stringify({app:"Stockkarte", version:2, geaendert:new Date().toISOString(), daten:now.daten, geloescht:now.geloescht});
+          const ok = await this.upload(body, force?null:etag);
+          if(ok==="konflikt"){ force=false; continue; }
+        }
+        break;
+      }
+      await this.fotos();
+      this.last = new Date().toISOString(); this.saveMeta(); this.set("ok");
+    }catch(e){
+      if(e && e.code==="login") this.set("login","Die Anmeldung ist abgelaufen. Bitte neu anmelden.");
+      else if(!navigator.onLine || e instanceof TypeError) this.set("offline","Keine Verbindung zu OneDrive. Wird später abgeglichen.");
+      else this.set("fehler", String(e.message||e));
+    }finally{
+      this.running=false;
+      if(this.again){ this.again=false; this.schedule(1000); }
+    }
+  },
+  async upload(body, etag){
+    const blob = new Blob([body],{type:"application/json"});
+    if(blob.size < 3.5*1024*1024){
+      const h={"Content-Type":"application/json"}; if(etag) h["If-Match"]=etag;
+      const r = await this.g(`:/${OD_FILE}:/content`, {method:"PUT", headers:h, body:blob});
+      if(r.status===412) return "konflikt";
+      if(!r.ok) throw new Error("Hochladen "+r.status);
+      return "ok";
+    }
+    const sess = await this.g(`:/${OD_FILE}:/createUploadSession`, {method:"POST", headers:{"Content-Type":"application/json", ...(etag?{"If-Match":etag}:{})}, body:JSON.stringify({item:{"@microsoft.graph.conflictBehavior":"replace"}})});
+    if(sess.status===412) return "konflikt";
+    if(!sess.ok) throw new Error("Hochladen "+sess.status);
+    const {uploadUrl} = await sess.json(); const CH=320*1024*10;
+    for(let i=0;i<blob.size;i+=CH){
+      const part=blob.slice(i, Math.min(i+CH, blob.size));
+      const r=await fetch(uploadUrl,{method:"PUT", headers:{"Content-Range":`bytes ${i}-${i+part.size-1}/${blob.size}`}, body:part});
+      if(!r.ok && r.status!==202) throw new Error("Hochladen "+r.status);
+    }
+    return "ok";
+  },
+  async fotos(){
+    // gelöschte Fotos entfernen
+    for(const id of [...this.weg]){ const r=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg`, {method:"DELETE"}); if(r.ok || r.status===404){ this.weg.delete(id); } }
+    // neue Fotos hochladen
+    for(const id of fotoMap.keys()){ if(this.oben.has(id)) continue; const b=await IDB.get("fotos",id); if(!b) continue;
+      const r=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg:/content`, {method:"PUT", headers:{"Content-Type":b.type||"image/jpeg"}, body:b});
+      if(r.ok){ this.oben.add(id); } }
+    // fehlende Fotos holen
+    const ref = new Set(); for(const e of state.eintraege) if(Array.isArray(e.fotos)) e.fotos.forEach(x=>ref.add(x));
+    let neu=0;
+    for(const id of ref){ if(fotoMap.has(id) || this.weg.has(id)) continue;
+      const m=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg`); if(!m.ok) continue; const j=await m.json();
+      const d=await fetch(j["@microsoft.graph.downloadUrl"]); if(!d.ok) continue; const b=await d.blob();
+      await IDB.put("fotos",id,b); fotoMap.set(id, URL.createObjectURL(b)); this.oben.add(id); neu++; }
+    if(neu) render();
+    this.saveMeta();
+  },
+  async afterRestore(){ this.tombs={}; this.oben=new Set(); this.saveMeta(); if(this.connected()) await this.run(true); }
+};
+
+function odModal(){
+  const http = location.protocol.startsWith("http");
+  openModal(`<div class="row"><h2>OneDrive-Abgleich</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Deine Daten und Fotos werden in deinem OneDrive im Ordner <strong>Apps/Stockkarte</strong> gespeichert und auf allen Geräten abgeglichen, auf denen du hier angemeldet bist. Die App sieht nur diesen Ordner.</p>
+    <div class="status" id="od-status">${Sync.statusHtml()}</div>
+    ${!http?`<div class="confirm"><span>Die App ist als Datei geöffnet. Für OneDrive muss sie über eine Internetadresse (https://…) laufen. Siehe ANLEITUNG.txt.</span></div>`:""}
+    <div class="fields">
+      ${F("Anwendungs-ID (aus Microsoft Entra)", `<input id="f-odid" name="odid" value="${esc(Sync.clientId())}" placeholder="z. B. 1a2b3c4d-…" ${ONEDRIVE_CLIENT_ID?"readonly":""} autocomplete="off" spellcheck="false">`,"full")}
+      ${F("Umleitungs-URI für die Registrierung", `<div class="codebox">${esc(Sync.redirectUri())}</div><span class="hint">Genau diese Adresse in der Registrierung unter „Single-Page-Anwendung“ eintragen.</span>`,"full")}
+    </div>
+    <div class="row">
+      ${Sync.connected() ? `<button class="btn danger" type="button" data-act="od-logout">Trennen</button><span class="spacer"></span>${Sync.status==="login"?`<button class="btn" type="button" data-act="od-login">Neu anmelden</button>`:""}<button class="btn primary" type="button" data-act="od-sync">Jetzt abgleichen</button>`
+        : `<span class="spacer"></span><button class="btn primary" type="button" data-act="od-login" ${http?"":"disabled"}>Mit Microsoft anmelden</button>`}
+    </div>
+    <details><summary class="sub" style="cursor:pointer">So bekommst du die Anwendungs-ID (einmalig, ca. 10 Minuten)</summary>
+      <ol class="steps" style="margin-top:8px">
+        <li>Auf <strong>entra.microsoft.com</strong> mit deinem Microsoft-Konto anmelden (dasselbe wie für OneDrive).</li>
+        <li><em>App-Registrierungen</em> → <em>Neue Registrierung</em>. Name: Stockkarte.</li>
+        <li>Unterstützte Kontotypen: <em>Nur persönliche Microsoft-Konten</em>.</li>
+        <li>Umleitungs-URI: Plattform <em>Single-Page-Anwendung (SPA)</em>, Adresse siehe oben. Registrieren.</li>
+        <li>Unter <em>API-Berechtigungen</em> → <em>Berechtigung hinzufügen</em> → <em>Microsoft Graph</em> → <em>Delegiert</em> → <strong>Files.ReadWrite.AppFolder</strong>.</li>
+        <li>Auf der Übersichtsseite die <em>Anwendungs-ID (Client)</em> kopieren und hier eintragen.</li>
+      </ol></details>`,
+  {kind:"onedrive", rec:{}});
+}
+
+// ---------- Datensicherung ----------
+async function backup(){
+  const blobToDataURL = b => new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(r.error); r.readAsDataURL(b); });
+  const fotos = {};
+  if(IDB.db) for(const id of fotoMap.keys()){ try{ const b=await IDB.get("fotos",id); if(b) fotos[id]=await blobToDataURL(b); }catch(e){} }
+  const data = Object.fromEntries(COLLS.map(c=>[c, state[c]]));
+  const json = JSON.stringify({app:"Stockkarte", version:2, exportiert:new Date().toISOString(), daten:data, fotos});
+  try{ await fileSaver.save({filename:`stockkarte-sicherung-${todayISO()}.json`, data:new Blob([json],{type:"application/json"})});
+    state.lastBackup = todayISO(); if(IDB.db) IDB.put("meta","lastBackup",state.lastBackup).catch(()=>{});
+    toast(`Datensicherung gespeichert${Object.keys(fotos).length?` (mit ${Object.keys(fotos).length} Fotos)`:""}`); render(); }
+  catch(e){ toast("Datei wurde nicht gespeichert."); }
+}
+async function readBackup(file){
+  try{
+    const obj = JSON.parse(await file.text());
+    if(obj?.app!=="Stockkarte" || !obj.daten) throw new Error("format");
+    const n = k => (obj.daten[k]||[]).length;
+    openModal(`<div class="row"><h2>Sicherung einlesen</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+      <p style="margin:0">Sicherung vom <strong>${esc(fmtDate(String(obj.exportiert||"").slice(0,10)))}</strong>: ${n("voelker")} Völker, ${n("staende")} Stände, ${n("eintraege")} Einträge, ${n("serien")} Zuchtserien, ${n("koeniginnen")} Königinnen, ${n("einheiten")} Begattungseinheiten${obj.fotos?`, ${Object.keys(obj.fotos).length} Fotos`:""}.</p>
+      <div class="confirm"><span>Alle Daten auf diesem Gerät werden durch diese Sicherung ersetzt. Was du seit der Sicherung hier eingetragen hast, geht verloren${Sync.connected()?" – auch in OneDrive und damit auf allen verbundenen Geräten":""}. Sichere vorher, wenn du unsicher bist.</span></div>
+      <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn danger" type="submit">Daten ersetzen</button></div>`,
+    {kind:"restore", rec:{}, obj});
+  }catch(e){ toast("Diese Datei ist keine Stockkarte-Sicherung."); }
+}
+
+// ---------- CSV ----------
+async function saveCsv(filename, rows){
+  const csv = "﻿"+rows.map(r=>r.map(c=>{ const s=String(c??""); return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }).join(";")).join("\r\n");
+  const dl = fileSaver;
+  if(!dl){ toast("Speichern ist in dieser Ansicht nicht möglich."); return; }
+  try{ await dl.save({filename, data:new Blob([csv],{type:"text/csv"})}); toast("Gespeichert: "+filename); }
+  catch(e){ if(e?.code!=="dismissed" && e?.code!=="declined") toast("Datei wurde nicht gespeichert."); }
+}
+
+// ---------- Beispiele ----------
+async function loadExamples(){
+  const y=year, py=String(+y-1);
+  const S=[
+    {name:"Obstgarten",art:"fest",ort:"Hinterm Haus",tracht:"Obstblüte"},
+    {name:"Waldrand",art:"fest",ort:"Forstweg 3",tracht:"Wald"},
+    {name:"Rapsfeld Nord",art:"wander",ort:"Feldweg bei der Mühle",tracht:"Raps"}
+  ];
+  const sids=[]; for(const s of S) sids.push(await store.save("staende",{...s,beispiel:true}));
+  const vs=[
+    [0,{name:"Volk 1 · Linde",beute:"Zander",rasse:"Carnica",koeniginJahr:py,herkunft:"Züchter",gebildet:`${+y-2}-06-10`,status:"aktiv"}],
+    [2,{name:"Volk 2 · Hang",beute:"Zander",rasse:"Carnica",koeniginJahr:y,herkunft:"Nachschaffung",gebildet:`${py}-05-28`,status:"aktiv"}],
+    [1,{name:"Ableger 3",beute:"Dadant",rasse:"Buckfast",koeniginJahr:y,herkunft:"Ableger aus Volk 1",gebildet:`${y}-05-20`,status:"aktiv"}]
+  ];
+  const ids=[]; for(const [si,v] of vs) ids.push(await store.save("voelker",{...v,standId:sids[si],beispiel:true}));
+  const E=[
+    [0,0,{typ:"durchsicht",datum:`${y}-05-12`,koenigin:"ja",stifte:"ja",brutwaben:"8",besetzt:"18",zargen:"3",futter:"ausreichend",sanftmut:"4",wabensitz:"3",schwarm:"Spielnäpfchen",notiz:"Honigraum aufgesetzt."}],
+    [0,0,{typ:"ernte",datum:`${y}-06-02`,sorte:"Frühtracht",kg:"14.5",wasser:"17.2",honigraeume:"1"}],
+    [0,0,{typ:"ernte",datum:`${y}-07-18`,sorte:"Linde",kg:"11",wasser:"17.8",honigraeume:"1"}],
+    [0,0,{typ:"varroa",datum:`${y}-07-25`,methode:"Gemülldiagnose",milben:"36",tage:"3"}],
+    [0,0,{typ:"behandlung",datum:`${y}-07-28`,ende:`${y}-08-11`,mittel:"Ameisensäure 60 %",menge:"200",einheit:"ml",charge:"AS-2417",wartezeit:"0 Tage",anwender:"Ich"}],
+    [1,2,{typ:"wanderung",datum:`${y}-04-18`,vonStandId:sids[0],vonName:"Obstgarten",nachStandId:sids[2],nachName:"Rapsfeld Nord",notiz:"In die Rapsblüte gewandert."}],
+    [1,2,{typ:"ernte",datum:`${y}-05-22`,sorte:"Raps",kg:"18",wasser:"17.5",honigraeume:"2"}],
+    [1,2,{typ:"durchsicht",datum:`${y}-06-20`,koenigin:"nein",stifte:"ja",brutwaben:"6",besetzt:"12",zargen:"2",futter:"knapp",sanftmut:"3",wabensitz:"3",schwarm:"bestiftet",notiz:"Zwei bestiftete Weiselzellen, gebrochen."}],
+    [1,2,{typ:"fuetterung",datum:`${y}-08-15`,futterart:"Zuckerwasser 3:2",kg:"8"}],
+    [1,2,{typ:"varroa",datum:`${y}-08-01`,methode:"Puderzucker",befall:"1.5"}],
+    [2,1,{typ:"durchsicht",datum:`${y}-06-14`,koenigin:"ja",stifte:"ja",brutwaben:"3",besetzt:"5",zargen:"1",futter:"ausreichend",sanftmut:"4",wabensitz:"4",schwarm:"keine",notiz:"Königin in Eiablage."}],
+    [2,1,{typ:"notiz",datum:`${y}-06-30`,notiz:"Auf zweite Zarge erweitert."}],
+    [0,0,{typ:"varroa",datum:`${y}-06-24`,methode:"Gemülldiagnose",milben:"12",tage:"3"}],
+    [1,2,{typ:"varroa",datum:`${y}-07-02`,methode:"Puderzucker",befall:"0.8"}],
+    [2,1,{typ:"varroa",datum:`${y}-07-10`,methode:"Gemülldiagnose",milben:"9",tage:"3"}],
+    [2,1,{typ:"varroa",datum:`${y}-08-05`,methode:"Gemülldiagnose",milben:"24",tage:"3"}]
+  ];
+  for(const [i,si,e] of E) await store.save("eintraege",{...e,volkId:ids[i],standId:sids[si],beispiel:true});
+  toast("Beispieldaten geladen");
+}
+async function clearExamples(){
+  const exV=new Set(state.voelker.filter(x=>x.beispiel).map(x=>x.id));
+  for(const e of state.eintraege.filter(x=>x.beispiel||exV.has(x.volkId))){ await store.remove("eintraege",e.id); if(e.fotos?.length) dropFotos(e.fotos); }
+  for(const v of state.voelker.filter(x=>x.beispiel)) await store.remove("voelker",v.id);
+  for(const s of state.staende.filter(x=>x.beispiel)) await store.remove("staende",s.id);
+  state.stand="alle"; toast("Beispiele entfernt");
+}
+
+// ---------- Ereignisse ----------
+const busy = async (fn) => { try{ await fn(); }catch(e){ toast(e?.code==="quota_exceeded"?"Speicher voll. Alte Einträge löschen.":"Speichern fehlgeschlagen. Bitte erneut versuchen."); } };
+document.addEventListener("click", ev=>{
+  const t = ev.target.closest("[data-act]"); if(!t) return;
+  const act=t.dataset.act, id=t.dataset.id;
+  if(act==="overlay"){ if(ev.target===t) closeModal(); return; }
+  if(act==="switch-type") return;
+  if(act==="edit-unit" && ev.target.matches("input")) return;
+  ev.preventDefault();
+  switch(act){
+    case "open": state.volkId=id; render(); window.scrollTo(0,0); break;
+    case "back": state.volkId=null; state.tab="voelker"; render(); break;
+    case "new-volk": volkModal({}); break;
+    case "edit-volk": volkModal({...state.voelker.find(v=>v.id===id)}); break;
+    case "new-entry": newEntry(id); break;
+    case "edit-entry": entryModal({...state.eintraege.find(e=>e.id===id)}); break;
+    case "filter": state.filter=id; render(); break;
+    case "batch": newEntry(null,"behandlung",[]); break;
+    case "saison-heute": state.saison=null; render(); break;
+    case "od-open": odModal(); break;
+    case "od-login": { const v=($("#f-odid")?.value||"").trim(); if(!ONEDRIVE_CLIENT_ID){ if(!/^[0-9a-f-]{36}$/i.test(v)){ toast("Die Anwendungs-ID hat das Format 1a2b3c4d-…, 36 Zeichen."); $("#f-odid")?.focus(); break; } const c=Sync.cfg(); if(c.clientId!==v){ c.clientId=v; Sync.setCfg(c); Sync.msal=null; } } Sync.login().catch(e=>toast("Anmeldung nicht möglich: "+(e.errorMessage||e.message||e))); break; }
+    case "od-logout": Sync.logout(); closeModal(); break;
+    case "od-sync": Sync.run(); break;
+    case "alle-jahre": state.alleJahre=!state.alleJahre; render(); break;
+    case "backup": backup(); break;
+    case "arb-add": { const i=$("#f-arbneu"); const v=(i?.value||"").trim(); if(!v) { i?.focus(); break; }
+      const box=$("#sheet .seg.arb"); const ex=[...box.querySelectorAll("input")].find(x=>x.value.toLowerCase()===v.toLowerCase());
+      if(ex){ ex.checked=true; } else { const l=document.createElement("label"); const c=document.createElement("input"); c.type="checkbox"; c.name="arbeiten"; c.value=v; c.checked=true; l.append(c, document.createTextNode(v)); box.appendChild(l); }
+      i.value=""; i.focus(); break; }
+    case "ics": exportIcs(); break;
+    case "new-serie": serieModal({}); break;
+    case "new-queen": queenModal({}); break;
+    case "edit-queen": queenModal({...state.koeniginnen.find(k=>k.id===id)}); break;
+    case "zb-from-serie": serieZbModal(id); break;
+    case "zb-pick-serie": { const s=sortSerien(state.serien.filter(x=>num(x.begattet)||num(x.geschluepft))).reverse()[0]; serieZbModal(s?.id); break; }
+    case "zb-status": state.zbStatus=id; render(); break;
+    case "zb-csv": zbCsv(); break;
+    case "new-units": eBulkModal(); break;
+    case "edit-unit": unitModal({...state.einheiten.find(u=>u.id===id)}); break;
+    case "e-status": state.eStatus = (state.eStatus===id && id!=="alle") ? "alle" : id; render(); break;
+    case "e-select-group": state.einheiten.filter(u=>(u.ort||"ohne Standort")===id).forEach(u=>state.esel.add(u.id)); render(); break;
+    case "e-clear-sel": state.esel.clear(); render(); break;
+    case "e-action": eActionModal(id, [...state.esel]); break;
+    case "e-action-one": { const u=modalCtx?.rec; if(u?.id) eActionModal(id,[u.id]); break; }
+    case "e-examples": busy(loadEExamples); break;
+    case "clear-e-examples": busy(clearEExamples); break;
+    case "edit-serie": serieModal({...state.serien.find(s=>s.id===id)}); break;
+    case "zucht-plan": planModal(); break;
+    case "zucht-ics": zuchtIcs(); break;
+    case "zshow": state.zshow=id; render(); break;
+    case "zucht-examples": busy(loadZuchtExamples); break;
+    case "clear-zucht-examples": busy(clearZuchtExamples); break;
+    case "plan-reset": { closeModal(false); busy(async()=>{ await store.remove("einstellungen","zuchtplan"); toast("Standardablauf wiederhergestellt"); }); break; }
+    case "vfilter": state.vfilter = (state.vfilter===id && id!=="alle") ? "alle" : id; render(); break;
+    case "count": newEntry(id,"varroa"); break;
+    case "treat-selected": if(state.vsel.size) newEntry(null,"behandlung",[...state.vsel]); break;
+    case "count-selected": if(state.vsel.size) newEntry(null,"varroa",[...state.vsel]); break;
+    case "treat-urgent": newEntry(null,"behandlung",state.voelker.filter(v=>v.status!=="aufgelöst").map(varroaInfo).filter(i=>i.lv==="bad"&&!i.treatedSince).map(i=>i.v.id)); break;
+    case "new-stand": standModal({}); break;
+    case "edit-stand": standModal({...standById(id)}); break;
+    case "stand-filter": state.stand = (state.stand===id ? "alle" : id); render(); break;
+    case "umzug": umzugModal([]); break;
+    case "umzug-to": umzugModal([], id); break;
+    case "umzug-volk": umzugModal([id]); break;
+    case "pick-stand": document.querySelectorAll('#sheet input[name=volkIds]').forEach(c=>{ if(state.voelker.find(v=>v.id===c.value)?.standId===id) c.checked=true; }); updatePickCount(); break;
+    case "pick-all": case "pick-none": document.querySelectorAll('#sheet input[name=volkIds]').forEach(c=>c.checked=act==="pick-all"); updatePickCount(); break;
+    case "photo": showPhoto(id); break;
+    case "lightbox-close": $("#lightbox-root").innerHTML=""; break;
+    case "photo-remove": {
+      const c=modalCtx; if(!c) break;
+      c.fotos=c.fotos.filter(x=>x!==id);
+      if(c.newUploads.includes(id)){ c.newUploads=c.newUploads.filter(x=>x!==id); dropFotos([id]); }
+      refreshPhotos(); break; }
+    case "close": closeModal(); break;
+    case "load-examples": busy(loadExamples); break;
+    case "clear-examples": busy(clearExamples); break;
+    case "ask-delete": {
+      const r=modalCtx.rec; const n = modalCtx.kind==="volk" ? entriesOf(r.id).length : 0;
+      if(modalCtx.kind==="stand"){ const m=state.voelker.filter(v=>v.standId===r.id).length;
+        if(m){ $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>An diesem Stand stehen noch ${m===1?"1 Volk":m+" Völker"}. Zieh sie zuerst an einen anderen Stand um.</span></div>`; break; } }
+      $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>${modalCtx.kind==="unit"?`Einheit ${esc(r.nr||"")} löschen?`:modalCtx.kind==="queen"?`Königin ${esc(r.nr||"")} aus dem Zuchtbuch löschen?`:modalCtx.kind==="serie"?`„${esc(r.name)}“ endgültig löschen?`:modalCtx.kind==="stand"?`Stand „${esc(r.name)}“ löschen? Frühere Umzüge und Ernten behalten den Namen.`:modalCtx.kind==="volk"?`„${esc(r.name)}“ und ${n} Einträge endgültig löschen? Für ein aufgelöstes Volk reicht der Status „aufgelöst“, dann bleibt die Historie erhalten.`:"Diesen Eintrag endgültig löschen?"}</span><div class="row"><button class="btn danger" type="button" data-act="do-delete">Endgültig löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`;
+      break; }
+    case "cancel-delete": $("#confirm-slot").innerHTML=""; break;
+    case "do-delete": busy(async()=>{
+      const {kind,rec}=modalCtx; closeModal(true);
+      if(kind==="volk"){ for(const e of entriesOf(rec.id)){ await store.remove("eintraege",e.id); if(e.fotos?.length) dropFotos(e.fotos); } await store.remove("voelker",rec.id); state.volkId=null; }
+      else if(kind==="stand"){ await store.remove("staende",rec.id); state.stand="alle"; }
+      else if(kind==="serie"){ await store.remove("serien",rec.id); }
+      else if(kind==="queen"){ await store.remove("koeniginnen",rec.id); }
+      else if(kind==="unit"){ await store.remove("einheiten",rec.id); state.esel.delete(rec.id); }
+      else { await store.remove("eintraege",rec.id); if(rec.fotos?.length) dropFotos(rec.fotos); }
+      toast("Gelöscht"); render(); }); break;
+    case "csv-bestand": {
+      const list=state.eintraege.filter(e=>e.typ==="behandlung" && inSZ(e.datum)).sort((a,b)=>(a.datum||"").localeCompare(b.datum||""));
+      saveCsv(`bestandsbuch-${SZ()}.csv`,[["Beginn","Ende","Volk","Mittel","Menge","Einheit","Charge","Wartezeit","Anwender","Notiz"],...list.map(e=>[fmtDate(e.datum),e.ende?fmtDate(e.ende):"",volkName(e.volkId),e.mittel,e.menge,e.einheit,e.charge,e.wartezeit,e.anwender,e.notiz])]);
+      break; }
+    case "csv-ernte": {
+      const list=state.eintraege.filter(e=>e.typ==="ernte" && inSZ(e.datum)).sort((a,b)=>(a.datum||"").localeCompare(b.datum||""));
+      saveCsv(`ernte-${SZ()}.csv`,[["Datum","Volk","Stand","Sorte","kg","Wassergehalt %","Notiz"],...list.map(e=>[fmtDate(e.datum),volkName(e.volkId),standName(e.standId,""),e.sorte,e.kg,e.wasser,e.notiz])]);
+      break; }
+  }
+});
+document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>{ state.tab=b.dataset.tab; state.volkId=null; render(); }));
+document.addEventListener("change", ev=>{
+  if(ev.target.name==="typ" && modalCtx?.kind==="entry"){
+    const cur=formData(); const c=modalCtx;
+    entryModal({volkIds: cur.volkIds || (cur.volkId?[cur.volkId]:[]), datum:cur.datum, notiz:cur.notiz, typ:ev.target.value}, {fotos:c.fotos,newUploads:c.newUploads,uploading:c.uploading});
+    const r=$(`#sheet input[name=typ][value="${ev.target.value}"]`); r&&r.focus();
+  }
+  if(ev.target.name==="volkIds") updatePickCount();
+  if(ev.target.name==="vsel"){ ev.target.checked?state.vsel.add(ev.target.value):state.vsel.delete(ev.target.value);
+    const n=state.vsel.size, b=$("#treat-sel");
+    if(b){ b.disabled=!n; b.textContent = n?`Auswahl behandeln (${n})`:"Völker anhaken zum Behandeln"; } }
+  if(ev.target.name==="zstep"){ const [sid,key]=ev.target.value.split("|"); busy(()=>toggleStep(sid,key,ev.target.checked)); }
+  if(ev.target.name==="esel"){ ev.target.checked?state.esel.add(ev.target.value):state.esel.delete(ev.target.value); render(); }
+  if(ev.target.id==="restore-file"){ const f=ev.target.files[0]; ev.target.value=""; if(f) readBackup(f); }
+  if(ev.target.id==="saison"){ state.saison = ev.target.value===year ? null : ev.target.value; state.alleJahre=false; render(); }
+  if(ev.target.id==="eort"){ state.eOrt=ev.target.value; render(); }
+  if(ev.target.id==="zbjahr"){ state.zbJahr=ev.target.value; render(); }
+  if(ev.target.id==="f-zbserie" && modalCtx?.kind==="zbbulk"){ serieZbModal(ev.target.value); }
+  if(ev.target.id==="vstand"){ state.vstand=ev.target.value; render(); }
+  if(ev.target.id==="f-fotos"){ const files=[...ev.target.files]; ev.target.value=""; addPhotos(files); }
+});
+document.addEventListener("input", ev=>{
+  if(ev.target.id!=="zbq") return;
+  state.zbQ = ev.target.value; const pos = ev.target.selectionStart; render();
+  const el=$("#zbq"); if(el){ el.focus(); try{ el.setSelectionRange(pos,pos); }catch(e){} }
+});
+document.addEventListener("keydown", ev=>{
+  if(ev.key==="Enter" && ev.target.id==="f-arbneu"){ ev.preventDefault(); $('[data-act="arb-add"]')?.click(); return; }
+  if(ev.key==="Enter" && ev.target.matches?.("tr[data-act=edit-queen], .eunit")){ ev.target.click(); return; }
+  if(ev.key!=="Escape") return;
+  if($("#lightbox-root").innerHTML){ $("#lightbox-root").innerHTML=""; return; }
+  if(modalCtx) closeModal();
+});
+document.addEventListener("submit", ev=>{
+  if(ev.target.id!=="sheet") return; ev.preventDefault();
+  const ctx=modalCtx; const {kind,rec}=ctx; const d=formData();
+  if(kind==="volk"){
+    if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return; }
+    const body={...d}; if(rec.beispiel) body.beispiel=true; if(rec.id) body.id=rec.id;
+    const moved = rec.id && (rec.standId||"") !== (d.standId||"") && (rec.standId || !rec.standort);
+    closeModal(false); busy(async()=>{
+      if(moved) await store.save("eintraege",{typ:"wanderung", volkId:rec.id, datum:todayISO(), vonStandId:rec.standId||"", vonName:standName(rec.standId), nachStandId:d.standId||"", nachName:standName(d.standId), standId:d.standId||""});
+      const id=await store.save("voelker",body); if(!rec.id){ state.volkId=id; render(); } toast(rec.id?"Volk gespeichert":"Volk angelegt"); });
+  } else if(kind==="stand"){
+    if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return; }
+    const body={...d}; if(rec.beispiel) body.beispiel=true; if(rec.id) body.id=rec.id;
+    closeModal(false); busy(async()=>{ const id=await store.save("staende",body); if(!rec.id) state.stand="alle"; toast(rec.id?"Stand gespeichert":"Stand angelegt"); });
+  } else if(kind==="serie"){
+    if(!d.name){ toast("Bitte einen Namen eingeben."); return; }
+    if(!d.umlarvtag){ toast("Bitte den Umlarvtag wählen."); return; }
+    const mehr = Math.min(20, Math.max(0, parseInt(d.mehr||"0",10)||0)), abstand = Math.max(1, parseInt(d.abstand||"7",10)||7);
+    const body={...d}; delete body.mehr; delete body.abstand;
+    body.erledigt = rec.erledigt || {}; if(!body.status) body.status = rec.status || "aktiv";
+    if(rec.beispiel) body.beispiel=true; if(rec.id) body.id=rec.id;
+    closeModal(false);
+    busy(async()=>{
+      await store.save("serien", body);
+      const m = /^(.*?)(\d+)\s*$/.exec(body.name);
+      for(let i=1;i<=mehr;i++){
+        const name = m ? m[1]+(parseInt(m[2],10)+i) : `${body.name} (${i+1})`;
+        await store.save("serien",{name, umlarvtag:addDays(body.umlarvtag, i*abstand), zuchtmutter:body.zuchtmutter||"", pflegevolk:body.pflegevolk||"", belegstelle:body.belegstelle||"", status:"aktiv", erledigt:{}});
+      }
+      toast(mehr ? `${mehr+1} Serien angelegt` : rec.id ? "Serie gespeichert" : "Serie angelegt");
+    });
+  } else if(kind==="queen"){
+    if(!d.nr){ toast("Bitte eine Nummer eingeben."); $("#f-nr").focus(); return; }
+    const dup = state.koeniginnen.find(k=>k.id!==rec.id && (k.nr||"").toLowerCase()===d.nr.toLowerCase());
+    if(dup){ toast(`Die Nummer ${d.nr} gibt es schon.`); $("#f-nr").focus(); return; }
+    if(d.status==="im Volk" && !d.volkId){ toast("Bitte das Volk wählen, in dem die Königin sitzt."); $("#f-qvolk").focus(); return; }
+    const body={...d}; if(rec.beispiel) body.beispiel=true; if(rec.id) body.id=rec.id;
+    closeModal(false); busy(async()=>{ await saveQueen(body, rec); toast(rec.id?"Königin gespeichert":"Königin eingetragen"); });
+  } else if(kind==="restore"){
+    const obj = modalCtx.obj; closeModal(false);
+    busy(async()=>{ await store.replaceAll(obj.daten, obj.fotos); state.esel.clear(); state.vsel.clear(); await Sync.afterRestore(); toast(Sync.connected()?"Sicherung eingelesen, auch in OneDrive ersetzt":"Sicherung eingelesen"); });
+  } else if(kind==="ebulk"){
+    const n=Math.min(200, parseInt(d.anzahl||"0",10)||0); if(!n){ toast("Bitte die Anzahl eingeben."); return; }
+    const start=parseInt(d.start||"1",10)||1, pre=d.praefix||"";
+    const nrs=Array.from({length:n},(_,i)=>pre+String(start+i).padStart(2,"0"));
+    const clash=nrs.find(nr=>state.einheiten.some(u=>(u.nr||"").toLowerCase()===nr.toLowerCase()));
+    if(clash){ toast(`Die Nummer ${clash} gibt es schon. Andere Startnummer wählen.`); $("#f-start").focus(); return; }
+    const t=todayISO(); closeModal(false);
+    busy(async()=>{ const used=new Set(); const st=d.status||"leer"; const mitQ = st==="begattet"||st==="unbegattet";
+      for(const nr of nrs){
+        let queenId, text = st==="befuellt"?"angelegt und befüllt":"angelegt";
+        if(mitQ){ const qnr = nextFreeNr(`${t.slice(2,4)}-E-`, 1, used);
+          queenId = await store.save("koeniginnen",{nr:qnr, jahr:t.slice(0,4), begattung:"", status:st, ...(st==="begattet"?{begattetAm:t}:{}), notiz:`Begattungseinheit ${nr}`});
+          text = `angelegt mit Königin ${qnr} (${st})`; }
+        await store.save("einheiten",{nr, typ:d.typ||"Apidea", ort:d.ort||"", status:st, zyklen:mitQ?1:0, ...(st==="befuellt"?{befuelltAm:t}:{}), ...(st==="begattet"?{begattetAm:t}:{}), ...(st==="unbegattet"?{schlupfAm:t}:{}), ...(queenId?{queenId}:{}), verlauf:[{datum:t,text}]});
+      }
+      toast(mitQ ? `${n} Einheiten angelegt, ${n} Königinnen ins Zuchtbuch eingetragen` : `${n} Einheiten angelegt`); });
+  } else if(kind==="eaction"){
+    const {action, ids} = modalCtx;
+    if(action==="zelle" && !d.serieId){ toast("Bitte die Serie wählen."); return; }
+    if(action==="ort" && !d.ort){ toast("Bitte den neuen Standort eingeben."); return; }
+    if(action==="zusetzen" && d.quelle==="vorhanden" && !d.queenId){ toast("Bitte die Königin aus dem Zuchtbuch wählen."); $("#f-eq").focus(); return; }
+    if(action==="entnehmen" && d.ziel==="im Volk" && !d.volkId){ toast("Bitte das Volk wählen."); return; }
+    closeModal(false);
+    busy(async()=>{ const n=await applyEAction(action, ids, d); state.esel.clear(); render();
+      toast(n===ids.length ? `${E_ACTION_LABEL[action]}: ${n===1?"1 Einheit":n+" Einheiten"}` : `${n} von ${ids.length} Einheiten geändert, die übrigen passen nicht zu diesem Schritt.`); });
+  } else if(kind==="unit"){
+    if(!d.nr){ toast("Bitte eine Nummer eingeben."); return; }
+    if(state.einheiten.some(u=>u.id!==rec.id && (u.nr||"").toLowerCase()===d.nr.toLowerCase())){ toast(`Die Nummer ${d.nr} gibt es schon.`); return; }
+    const body={...rec, nr:d.nr, typ:d.typ, ort:d.ort||"", notiz:d.notiz||""}; delete body.geaendert;
+    closeModal(false); busy(async()=>{ await store.save("einheiten", body); toast("Einheit gespeichert"); });
+  } else if(kind==="zbbulk"){
+    const ser = state.serien.find(s=>s.id===d.serieId); const n = Math.min(200, parseInt(d.anzahl||"0",10)||0);
+    if(!ser){ toast("Bitte eine Serie wählen."); return; }
+    if(!n){ toast("Bitte die Anzahl eingeben."); $("#f-anzahl").focus(); return; }
+    const start = parseInt(d.start||"1",10)||1, pre = d.praefix||"";
+    const nrs = Array.from({length:n},(_,i)=>pre+String(start+i).padStart(2,"0"));
+    const clash = nrs.find(nr=>queenByNr(nr));
+    if(clash){ toast(`Die Nummer ${clash} gibt es schon. Andere Startnummer wählen.`); $("#f-start").focus(); return; }
+    const schlupf = addDays(ser.umlarvtag,12);
+    closeModal(false);
+    busy(async()=>{ for(const nr of nrs) await store.save("koeniginnen",{nr, jahr:schlupf.slice(0,4), serieId:ser.id, schlupf, mutter:ser.zuchtmutter||"", begattung:ser.belegstelle||"Standbegattung", status:d.status||"unbegattet", ...(ser.beispiel?{beispiel:true}:{})});
+      state.tab="zuchtbuch"; render(); toast(`${n} Königinnen ins Zuchtbuch übernommen`); });
+  } else if(kind==="plan"){
+    const steps = modalCtx.steps.map((st,i)=>{
+      const on = $(`.p-on[data-i="${i}"]`).checked, tag = parseInt($(`.p-tag[data-i="${i}"]`).value,10), label = $(`.p-label[data-i="${i}"]`).value.trim();
+      const out = {...st, tag: isFinite(tag)?tag:st.tag, label: label||st.label}; if(on) delete out.aus; else out.aus=true; return out;
+    });
+    closeModal(false);
+    busy(async()=>{ await store.save("einstellungen",{id:"zuchtplan", steps}); toast("Ablauf gespeichert"); });
+  } else if(kind==="umzug"){
+    const ziel=d.ziel; const ids=d.volkIds||[];
+    if(!ziel){ toast("Bitte den neuen Stand wählen."); $("#f-ziel").focus(); return; }
+    if(!ids.length){ toast("Bitte mindestens ein Volk wählen."); return; }
+    const vs = ids.map(id=>state.voelker.find(v=>v.id===id)).filter(v=>v && v.standId!==ziel);
+    closeModal(false);
+    busy(async()=>{ for(const v of vs) await moveVolk(v, ziel, d.datum||todayISO(), d.notiz);
+      toast(vs.length ? `${vs.length===1?"1 Volk":vs.length+" Völker"} nach ${standName(ziel)} umgezogen` : "Die gewählten Völker stehen schon dort."); });
+  } else {
+    const ids = d.volkIds || (d.volkId?[d.volkId]:[]);
+    if(!ids.length){ toast(state.voelker.length?"Bitte mindestens ein Volk wählen.":"Bitte zuerst ein Volk anlegen."); return; }
+    if(!d.datum){ toast("Bitte ein Datum wählen."); return; }
+    if(ctx.uploading){ toast("Fotos werden noch hochgeladen …"); return; }
+    const body={...d}; delete body.volkIds; delete body.volkId;
+    if(rec.beispiel) body.beispiel=true;
+    if(PHOTO_TYPES.includes(body.typ) && ctx.fotos.length) body.fotos=[...ctx.fotos];
+    const removed = (Array.isArray(rec.fotos)?rec.fotos:[]).filter(x=>!ctx.fotos.includes(x));
+    closeModal(false);
+    busy(async()=>{
+      if(rec.id) await store.save("eintraege",{...body,id:rec.id,volkId:ids[0],...(rec.standId!==undefined?{standId:rec.standId}:{}),...(rec.typ==="wanderung"?{vonStandId:rec.vonStandId,vonName:rec.vonName,nachStandId:rec.nachStandId,nachName:rec.nachName}:{})});
+      else for(const vid of ids) await store.save("eintraege",{...body,volkId:vid,standId:state.voelker.find(v=>v.id===vid)?.standId||""});
+      if(removed.length) dropFotos(removed);
+      toast(ids.length>1?`${ids.length} Einträge gespeichert`:"Eintrag gespeichert");
+    });
+  }
+});
+function newEntry(vid, typ="durchsicht", volkIds){
+  const active=state.voelker.filter(v=>v.status!=="aufgelöst");
+  if(!active.length){ volkModal({}); toast("Lege zuerst ein Volk an."); return; }
+  entryModal({volkIds: volkIds || [vid || state.volkId || active[0].id], typ});
+}
+$("#fab").addEventListener("click",()=>{ if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal(); else newEntry(); });
+
+render();
+store.init();
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>

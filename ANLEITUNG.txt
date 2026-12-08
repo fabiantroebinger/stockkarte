@@ -1,0 +1,67 @@
+STOCKKARTE – eigenständige Version mit OneDrive-Abgleich
+=========================================================
+
+Inhalt dieses Ordners
+  index.html             die App
+  manifest.webmanifest   macht sie am Handy installierbar
+  sw.js                  hält sie offline bereit
+  icon-192.png, icon-512.png
+
+So funktioniert es
+  Jedes Gerät speichert die Daten im Browser und arbeitet auch ohne Netz.
+  Mit OneDrive verbunden, gleicht die App beim Öffnen, nach jeder Änderung
+  und alle 2 Minuten mit deinem OneDrive ab (Ordner „Apps/Stockkarte“).
+  Fotos werden mit abgeglichen.
+  Ändert man auf zwei Geräten offline, werden die Einträge zusammengeführt.
+  Nur wenn derselbe Eintrag auf zwei Geräten geändert wurde, gilt die neuere Änderung.
+
+
+EINRICHTUNG (einmalig)
+----------------------
+
+1) App ins Internet stellen (nötig für Handy und OneDrive)
+   Den ganzen Ordner auf einen Webspeicher mit HTTPS hochladen,
+   z. B. GitHub Pages, Netlify, Cloudflare Pages oder eigenen Webspace.
+   Die Adresse merken, z. B. https://deinname.github.io/stockkarte/
+
+2) App bei Microsoft registrieren (ca. 10 Minuten, kostenlos)
+   a. https://entra.microsoft.com öffnen und mit dem Microsoft-Konto
+      anmelden, das auch dein OneDrive hat.
+   b. „App-Registrierungen“ → „Neue Registrierung“
+        Name: Stockkarte
+        Unterstützte Kontotypen: „Nur persönliche Microsoft-Konten“
+        Umleitungs-URI: Plattform „Single-Page-Anwendung (SPA)“,
+        Adresse = die Adresse aus Schritt 1 (genau so, wie die App sie
+        unter „OneDrive“ anzeigt, mit / am Ende).
+      → „Registrieren“
+   c. „API-Berechtigungen“ → „Berechtigung hinzufügen“ → „Microsoft Graph“
+      → „Delegierte Berechtigungen“ → Files.ReadWrite.AppFolder → hinzufügen.
+   d. Auf „Übersicht“ die „Anwendungs-ID (Client)“ kopieren
+      (Format: 1a2b3c4d-....-....-....-............).
+
+3) Auf jedem Gerät
+   App-Adresse öffnen → oben rechts „OneDrive“ antippen →
+   Anwendungs-ID einfügen → „Mit Microsoft anmelden“.
+   Tipp: Schick Claude die Anwendungs-ID, dann wird sie fest in die
+   App eingetragen und du musst sie auf keinem Gerät mehr eintippen.
+
+   Handy als App: Android (Chrome) Menü ⋮ → „App installieren“;
+   iPhone (Safari) Teilen → „Zum Home-Bildschirm“.
+
+
+WICHTIG
+-------
+  • Das erste Gerät, das sich verbindet, lädt seine Daten hoch.
+    Weitere Geräte holen sie dann – deren eigene Einträge werden dazugemischt.
+    Wenn du auf einem Gerät nur Beispieldaten hast: dort vorher
+    „Beispiele entfernen“.
+  • „Sicherung einlesen“ ersetzt bei verbundenem OneDrive die Daten
+    auf ALLEN Geräten.
+  • Datensicherung trotzdem ab und zu speichern (unten unter „Völker“).
+  • Die Anmeldung bei Microsoft hält ca. 24 Stunden bis einige Tage;
+    danach zeigt die App „Anmelden“ – einmal antippen genügt.
+  • Ohne OneDrive funktioniert alles weiter wie bisher, nur ohne Abgleich.
+
+Von der claude.ai-Version umsteigen
+  In der claude.ai-Stockkarte unten „Datensicherung speichern“,
+  hier „Sicherung einlesen“ (Fotos sind dort nicht enthalten).
