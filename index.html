@@ -85,6 +85,16 @@ dl.kv dd{margin:0;font-family:var(--f-mono);font-size:.9rem;font-variant-numeric
 .chip{font-size:.74rem;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor;line-height:1.5}
 .chip.ok{color:var(--ok)} .chip.warn{color:var(--warn)} .chip.bad{color:var(--bad)} .chip.mut{color:var(--muted)}
 .chip.ex{color:var(--accent);border-style:dashed}
+.glist{display:flex;flex-direction:column;gap:8px}
+.gitem{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
+.gitem.done{opacity:.6}.gitem.done .gname{text-decoration:line-through}
+.gcheck{flex:none;width:32px;height:32px;border-radius:8px;border:2px solid var(--muted);background:var(--surface);color:#fff;font:700 1.1rem var(--f-body);cursor:pointer;display:grid;place-items:center;padding:0}
+.gcheck[aria-pressed="true"]{background:var(--ok);border-color:var(--ok)}
+.gbody{flex:1;min-width:0;cursor:pointer}
+.gtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.gtop b{font-family:var(--f-mono);font-weight:500}.gname{font-weight:600}
+.gkonf{white-space:pre-wrap;font-size:.9rem;margin:3px 0 2px}
+.gvorl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.gvorl .btn{padding:3px 9px;font-size:.8rem}
+.gerl{display:flex;gap:8px;align-items:center;font-weight:600}.gerl input{width:20px;height:20px}
 
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:28px 20px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .empty p{margin:0;max-width:60ch;color:var(--muted)}
@@ -330,8 +340,8 @@ let toastT;
 function toast(msg){ let t=$(".toast"); if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t);} t.textContent=msg; clearTimeout(toastT); toastT=setTimeout(()=>t.remove(),2600); }
 
 // ---------- Speicher ----------
-const COLLS = ["staende","voelker","eintraege","serien","einstellungen","koeniginnen","einheiten","buchungen","ablage","artikel","lagerbew","kunden","verkaeufe"];
-const state = { staende:[], voelker:[], eintraege:[], serien:[], einstellungen:[], koeniginnen:[], einheiten:[], buchungen:[], ablage:[], artikel:[], lagerbew:[], kunden:[], verkaeufe:[], saison:null, alleJahre:false, esel:new Set(), eStatus:"alle", eOrt:"alle", zshow:"aktiv", zbStatus:"alle", zbJahr:"alle", zbQ:"", tab:"voelker", volkId:null, filter:"alle", stand:"alle", vstand:"alle", vsel:new Set(), loaded:false, mode:"pending", note:"" };
+const COLLS = ["staende","voelker","eintraege","serien","einstellungen","koeniginnen","einheiten","buchungen","ablage","artikel","lagerbew","kunden","verkaeufe","geschenke"];
+const state = { staende:[], voelker:[], eintraege:[], serien:[], einstellungen:[], koeniginnen:[], einheiten:[], buchungen:[], ablage:[], artikel:[], lagerbew:[], kunden:[], verkaeufe:[], geschenke:[], saison:null, alleJahre:false, esel:new Set(), eStatus:"alle", eOrt:"alle", zshow:"aktiv", zbStatus:"alle", zbJahr:"alle", zbQ:"", tab:"voelker", volkId:null, filter:"alle", stand:"alle", vstand:"alle", vsel:new Set(), loaded:false, mode:"pending", note:"" };
 // ---------- Speicher im Browser (IndexedDB) ----------
 const IDB = {
   db:null,
@@ -486,7 +496,7 @@ function render(){
   if(VK){ vkRender(); return; }
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(state.volkId ? b.dataset.tab==="voelker" : b.dataset.tab===state.tab)));
   renderSeason();
-  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
+  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer",geschenke:"+ Geschenk"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
   const v = $("#view");
   if(!state.loaded){ v.innerHTML = `<div class="status">Stockkarten werden geladen …</div>`; return; }
   let html = state.note ? `<div class="status ${state.mode!=="db"?"warn":""}">${esc(state.note)}</div>` : "";
@@ -2339,10 +2349,11 @@ function viewVerkauf(){
   const sub = state.vSub || "rechnung";
   const f = firma();
   const head = `<div class="row"><h2>Verkauf ${sub==="kunden"?"":SZ()}</h2><span class="spacer"></span>
-    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
+    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["geschenke",`Geschenke${(()=>{ const n=G.list().filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
     <button class="btn" data-act="firma">Firmendaten</button></div>
     ${!f.name?`<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Trag zuerst deine Firmendaten ein (Name, Anschrift, Bankverbindung, Umsatzsteuer). Sie stehen auf jedem Lieferschein und jeder Rechnung.</span><button class="btn" data-act="firma">Firmendaten eintragen</button></div>`:""}`;
   if(sub==="vk") return head + viewVk();
+  if(sub==="geschenke") return head + viewGeschenke();
   if(sub==="kunden"){
     const list = state.kunden.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
     return head + `<div class="row"><span class="spacer"></span><button class="btn primary" data-act="ku-new">+ Kunde</button></div>
@@ -2820,6 +2831,21 @@ const VKA = {
   katalog(){ const f={...firma()}; delete f.kassaAnfang; delete f.geaendert; delete f.id;
     return {artikel: sortArtikel().filter(a=>!a.aus).map(a=>({id:a.id, name:a.name, nr:a.nr||"", einheit:a.einheit||"", preis:num(a.preis), ust:a.ust??10})), firma:f,
       verkaeufer:(vkCfg().verkaeufer||[]).map(v=>({id:v.id, name:v.name, kz:v.kz, key:v.key, aktiv:v.aktiv!==false}))}; },
+  gQueue(id){ if(VK || !this.aktiv()) return; this.upd(m=>{ (m.gPend ||= {})[id]=Date.now(); }); clearTimeout(this.timer); this.timer=setTimeout(()=>this.run(), 1500); },
+  async gSync(c){
+    const p={...(this.meta().gPend||{})};
+    const up=Object.keys(p).map(id=>state.geschenke.find(x=>x.id===id) || {id, geloescht:true, geaendert:Sync.tombs?.geschenke?.[id]||new Date().toISOString()});
+    const r=await gas(c.url, {admin:c.admin, action:"geschenke", since:this.meta().gSince||"", upsert:up});
+    this.upd(m=>{ for(const id in p) if(m.gPend?.[id]===p[id]) delete m.gPend[id]; });
+    let n=0; const pend=this.meta().gPend||{};
+    for(const g of r.geschenke||[]){ if(!g?.id || pend[g.id]) continue; const l=state.geschenke.find(x=>x.id===g.id);
+      if(l && (l.geaendert||"")>=(g.geaendert||"")) continue;
+      if(g.geloescht){ if(l){ await G.adminPut(g); n++; } continue; }
+      const t=Sync.tombs?.geschenke?.[g.id]; if(!l && t && t>=(g.geaendert||"")) continue;
+      await G.adminPut(g); n++; }
+    this.upd(m=>{ m.gSince=r.jetzt||""; });
+    return n;
+  },
   bald(){ if(VK || !this.aktiv()) return; clearTimeout(this.pubTimer); this.pubTimer=setTimeout(()=>this.run(), 1500); },
   queue(doc){
     if(!doc?.verkaeuferId || VK) return; const s=vkStatusVon(doc);
@@ -2845,9 +2871,10 @@ const VKA = {
       for(const s of r.verkaeufe||[]){ if(!s.id || docById(s.id) || Sync.tombs?.verkaeufe?.[s.id]) continue; await vkImport(s); neu++; }
       this.upd(m=>{ m.since=r.jetzt; m.last=new Date().toISOString(); });
       this.msg="";
+      try{ if(await this.gSync(c) && state.tab==="verkauf" && !modalCtx) render(); G.fehler=""; }catch(e){ G.fehler=G.fehlerText(e); }
       if(neu) toast(`${neu===1?"1 Verkauf":neu+" Verkäufe"} von Verkäufern übernommen`); else if(laut) toast("Abgerufen, nichts Neues.");
     }catch(e){ this.msg = e.code==="admin" ? "Der Admin-Schlüssel stimmt nicht." : "Schnittstelle nicht erreichbar: "+errText(e); if(laut) toast(this.msg); }
-    finally{ this.busy=false; if(state.tab==="verkauf" && state.vSub==="vk" && !modalCtx) render(); if(this.again){ this.again=false; setTimeout(()=>this.run(),500); } }
+    finally{ this.busy=false; if(state.tab==="verkauf" && (state.vSub==="vk"||state.vSub==="geschenke") && !modalCtx) render(); if(this.again){ this.again=false; setTimeout(()=>this.run(),500); } }
   }
 };
 async function vkImport(s){
@@ -2909,11 +2936,11 @@ function vkShare(v){
 
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
 const VKS = {
-  d:{}, queue:[], busy:false, st:"", msg:"", gesperrt:false,
+  d:{}, queue:[], busy:false, tab:"verkauf", st:"", msg:"", gesperrt:false,
   load(){ try{ this.d=JSON.parse(localStorage.getItem("stockkarte-vk-daten")||"{}"); }catch(e){ this.d={}; } try{ this.queue=JSON.parse(localStorage.getItem("stockkarte-vk-queue")||"[]"); }catch(e){ this.queue=[]; } this.apply(); },
   save(){ try{ localStorage.setItem("stockkarte-vk-daten", JSON.stringify(this.d)); localStorage.setItem("stockkarte-vk-queue", JSON.stringify(this.queue)); }catch(e){} },
   apply(){ state.artikel = this.d.artikel||[]; state.einstellungen = [{...(this.d.firma||{}), id:"firma"}]; state.kunden=[]; state.verkaeufe=[]; },
-  pill(){ const el=$("#syncpill"); if(!el) return; const n=this.queue.length;
+  pill(){ const el=$("#syncpill"); if(!el) return; const n=this.queue.length+Object.keys(G.vk.pend).length;
     const [c,t] = this.busy?["busy","Senden …"] : this.gesperrt?["bad","Gesperrt"] : n?["warn",`${n} nicht gesendet`] : this.st==="offline"?["warn","Offline"] : this.st==="fehler"?["bad","Fehler"] : this.d.ich?["ok","Gesendet ✓"]:["",""];
     el.className="syncpill "+c; el.textContent=t||"Verbinden"; el.title=this.msg||""; },
   async sync(){
@@ -2926,6 +2953,7 @@ const VKS = {
       this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], stand:new Date().toISOString()}; this.save(); this.apply();
       if(modalCtx?.kind==="doc" && alt!==JSON.stringify(this.d.artikel)){ modalCtx.pos=readPos(); refreshPos(); }
       this.st="ok"; this.msg=""; this.gesperrt=false;
+      try{ await G.vkSync(); }catch(e){ G.fehler=G.fehlerText(e); }
     }catch(e){
       if(e.code==="gesperrt"||e.code==="key"){ this.gesperrt=true; this.st="fehler"; this.msg=e.message; }
       else if(!navigator.onLine || e instanceof TypeError){ this.st="offline"; this.msg="Keine Verbindung – deine Verkäufe sind gespeichert und werden automatisch gesendet."; }
@@ -2939,19 +2967,23 @@ function vkStart(){
   const want="?vk="+b64e(JSON.stringify(VK));
   if(location.search!==want || location.hash) history.replaceState(null,"",location.pathname+want);
   document.title="Honigverkauf"; document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content","Verkauf");
-  state.loaded=true; VKS.load(); vkRender(); VKS.pill(); VKS.sync();
+  state.loaded=true; VKS.load(); G.vkLoad(); vkRender(); VKS.pill(); VKS.sync();
   window.addEventListener("online", ()=>VKS.sync());
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") VKS.sync(); });
   setInterval(()=>{ if(document.visibilityState==="visible") VKS.sync(); }, 120000);
 }
 function vkListe(){ const q=new Set(VKS.queue.map(x=>x.id)); return [...VKS.queue.map(x=>({...x, status:"wartet"})), ...(VKS.d.verkaeufe||[]).filter(x=>!q.has(x.id))].sort((a,b)=>(b.datum||"").localeCompare(a.datum||"") || (b.nr||"").localeCompare(a.nr||"","de",{numeric:true})); }
 function vkRender(){
-  $("#fab").textContent="+ Verkauf"; $("#fab").style.display = VKS.d.ich && !VKS.gesperrt ? "" : "none";
+  $("#fab").textContent=VKS.tab==="geschenke"?"+ Geschenk":"+ Verkauf"; $("#fab").style.display = VKS.d.ich && !VKS.gesperrt ? "" : "none";
   const f=VKS.d.firma||{}; const v=$("#view");
   let h = VKS.msg ? `<div class="status ${VKS.gesperrt||VKS.st==="fehler"?"warn":""}">${esc(VKS.msg)}</div>` : "";
   if(!VKS.d.ich){ v.innerHTML = h + `<div class="empty"><p>${VKS.gesperrt?"Ohne gültigen Zugang kannst du keine Verkäufe eintragen.":VKS.busy||!VKS.msg?"Verbinde mit der Imkerei …":"Noch keine Verbindung. Sobald das Handy Netz hat, geht's los."}</p><div class="row"><button class="btn" data-act="vk-sync">Erneut versuchen</button><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div></div>`; return; }
   const list=vkListe(); const jahr=list.filter(x=>String(x.datum).startsWith(year) && x.status!=="storniert" && x.typ==="rechnung");
-  h += `<div class="row"><div><h2 style="margin:0">Verkauf für ${esc(f.name||"die Imkerei")}</h2><div class="sub">angemeldet als ${esc(VKS.d.ich.name)} · Kürzel ${esc(VKS.d.ich.kz)}</div></div><span class="spacer"></span><button class="btn primary" data-act="vk-neu" ${VKS.gesperrt?"disabled":""}>+ Verkauf</button></div>
+  const gOffen=G.list().filter(g=>!g.erledigt).length; const gt=VKS.tab==="geschenke";
+  h += `<div class="row"><div><h2 style="margin:0">Verkauf für ${esc(f.name||"die Imkerei")}</h2><div class="sub">angemeldet als ${esc(VKS.d.ich.name)} · Kürzel ${esc(VKS.d.ich.kz)}</div></div><span class="spacer"></span>${gt?"":`<button class="btn primary" data-act="vk-neu" ${VKS.gesperrt?"disabled":""}>+ Verkauf</button>`}</div>
+  <div class="filters"><button data-act="vk-tab" data-id="verkauf" aria-pressed="${!gt}">Meine Verkäufe</button><button data-act="vk-tab" data-id="geschenke" aria-pressed="${gt}">Geschenk-Bestellungen${gOffen?` (${gOffen})`:""}</button></div>`;
+  if(gt){ v.innerHTML = h + viewGeschenke() + `<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`; return; }
+  h += `
   <div class="season"><span><b>${jahr.length}</b>Rechnungen ${year}</span><span><b>${eur(jahr.reduce((a,x)=>a+(num(x.betrag)??docSumme(x).brutto),0))}</b>verkauft</span>${VKS.queue.length?`<span><b style="color:var(--warn)">${VKS.queue.length}</b>noch nicht gesendet</span>`:""}</div>
   ${list.length?`<div class="tablebox"><table class="zb" style="min-width:0"><thead><tr><th>Nr</th><th>Datum</th><th>Kunde</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>
   ${list.map(x=>{ const c={wartet:"warn",offen:"warn",bezahlt:"ok",verrechnet:"ok",storniert:"mut"}[x.status]||"mut"; return `<tr data-act="vk-view" data-id="${esc(x.id)}" tabindex="0"><td class="num">${esc(x.nr)}<div class="sub">${x.typ==="lieferschein"?"Lieferschein":"Rechnung"}</div></td><td>${fmtDate(x.datum)}</td><td>${esc(x.kunde?.name||"Barverkauf")}</td><td class="num">${eur(docSumme(x).brutto)}</td><td><span class="chip ${c}">${x.status==="wartet"?"wird gesendet":esc(x.status)}</span></td></tr>`; }).join("")}
@@ -3009,7 +3041,7 @@ function vkClick(act, id){
     case "vk-exit": {
       if(VKS.queue.length && !confirm(`${VKS.queue.length} Verkäufe sind noch nicht gesendet und gehen verloren. Trotzdem beenden?`)) return true;
       if(!VKS.queue.length && !confirm("Verkäufermodus auf diesem Gerät beenden? Du brauchst dann wieder den Link.")) return true;
-      for(const k of [VK_KEY,"stockkarte-vk-daten","stockkarte-vk-queue"]) localStorage.removeItem(k);
+      for(const k of [VK_KEY,"stockkarte-vk-daten","stockkarte-vk-queue","stockkarte-vk-gesch"]) localStorage.removeItem(k);
       location.replace(location.pathname); return true; }
   }
   return false;
@@ -3020,7 +3052,7 @@ function vkSubmitAdmin(ctx, d){
     if(!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url)){ toast("Die URL beginnt mit https://script.google.com/macros/s/ und endet auf /exec"); $("#f-url").focus(); return true; }
     if(!admin){ toast("Bitte den Admin-Schlüssel eintragen."); return true; }
     const btn=$('#sheet button[type=submit]'); btn.disabled=true; btn.textContent="Prüfe …";
-    gas(url,{admin, action:"ping"}).then(()=>{ closeModal(false); VKA.upd(m=>{ delete m.pubSig; delete m.since; }); busy(async()=>{ await vkSaveCfg({...vkCfg(), url, admin}); toast("Schnittstelle verbunden ✓"); }); })
+    gas(url,{admin, action:"ping"}).then(()=>{ closeModal(false); VKA.upd(m=>{ delete m.pubSig; delete m.since; delete m.gSince; m.gPend=Object.fromEntries(state.geschenke.map(g=>[g.id,Date.now()])); }); busy(async()=>{ await vkSaveCfg({...vkCfg(), url, admin}); toast("Schnittstelle verbunden ✓"); }); })
       .catch(e=>{ btn.disabled=false; btn.textContent="Verbinden"; toast(e.code==="admin"?"Der Admin-Schlüssel stimmt nicht.":"Keine Verbindung: "+errText(e)); });
     return true;
   }
@@ -3034,6 +3066,97 @@ function vkSubmitAdmin(ctx, d){
     closeModal(false);
     busy(async()=>{ await vkSaveCfg({...c, verkaeufer:[...vs.filter(x=>x.id!==v.id), v]}); toast(ctx.rec.id?"Gespeichert":`${name} angelegt – jetzt „Link senden“`); });
     return true;
+  }
+  return false;
+}
+
+// ---------- Geschenk-Bestellungen (Imker und Verkäufer) ----------
+const G = {
+  vk:{since:"", list:[], pend:{}}, fehler:"",
+  vkLoad(){ try{ Object.assign(this.vk, JSON.parse(localStorage.getItem("stockkarte-vk-gesch")||"{}")); }catch(e){} state.geschenke=this.vk.list; },
+  vkSave(){ try{ localStorage.setItem("stockkarte-vk-gesch", JSON.stringify(this.vk)); }catch(e){} state.geschenke=this.vk.list; },
+  list(){ return (state.geschenke||[]).filter(g=>!g.geloescht); },
+  wer(){ return VK ? (VKS.d.ich?.name||"") : ""; },
+  async save(g){
+    const rec={...g, geaendert:new Date().toISOString()};
+    if(VK){ this.vk.list=this.vk.list.filter(x=>x.id!==rec.id); if(!rec.geloescht) this.vk.list.push(rec); this.vk.pend[rec.id]=rec; this.vkSave(); vkRender(); VKS.sync(); return; }
+    if(rec.geloescht) await store.remove("geschenke", rec.id); else await store.save("geschenke", rec);
+    VKA.gQueue(rec.id);
+  },
+  // Verkäufer-Handy: eigene Änderungen senden, alle Bestellungen holen
+  async vkSync(){
+    const p={...this.vk.pend};
+    const r=await gas(VK.u, {key:VK.k, action:"geschenke", since:this.vk.since||"", upsert:Object.values(p)});
+    for(const id in p) if(this.vk.pend[id]===p[id]) delete this.vk.pend[id];
+    const m=new Map(this.vk.list.map(x=>[x.id,x]));
+    for(const g of r.geschenke||[]){ if(!g?.id || this.vk.pend[g.id]) continue; const l=m.get(g.id);
+      if(l && (l.geaendert||"")>=(g.geaendert||"")) continue; if(g.geloescht) m.delete(g.id); else m.set(g.id,g); }
+    this.vk.list=[...m.values()]; this.vk.since=r.jetzt||""; this.fehler=""; this.vkSave();
+  },
+  async adminPut(g){ state.geschenke=state.geschenke.filter(x=>x.id!==g.id); if(g.geloescht) Sync.tomb("geschenke",g.id); else state.geschenke.push(g); await store.persist("geschenke"); Sync.schedule(); },
+  fehlerText(e){ return /Unbekannte Aktion/.test(e?.message||"") ? (VK ? "Geschenk-Bestellungen sind noch nicht freigeschaltet. Bitte beim Imker melden, er muss das Google-Skript aktualisieren." : "Für Geschenk-Bestellungen muss das Google-Skript aktualisiert werden (ANLEITUNG.txt, „Skript aktualisieren“). Bis dahin sehen die Verkäufer sie nicht.") : "Geschenk-Bestellungen nicht abgeglichen: "+errText(e); }
+};
+function gZeile(g, heute){
+  const spaet = !g.erledigt && g.bis && g.bis<heute;
+  const info=[g.von?"aufgenommen von "+esc(g.von):"", g.tel?esc(g.tel):"", g.erledigt?"erledigt "+fmtDate(g.erledigt)+(g.erledigtVon?" von "+esc(g.erledigtVon):""):""].filter(Boolean).join(" · ");
+  return `<div class="gitem${g.erledigt?" done":""}">
+    <button class="gcheck" data-act="g-tick" data-id="${esc(g.id)}" aria-pressed="${!!g.erledigt}" aria-label="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}" title="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}">${g.erledigt?"✓":""}</button>
+    <div class="gbody" data-act="g-edit" data-id="${esc(g.id)}" tabindex="0">
+      <div class="gtop"><b>${fmtNum(num(g.menge)||0,2)} ×</b><span class="gname">${esc(g.name)}</span>${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}</div>
+      <div class="gkonf">${esc(g.konfig||"")}</div>
+      ${info?`<div class="sub">${info}</div>`:""}
+    </div></div>`;
+}
+function viewGeschenke(){
+  const f=state.gFilter||"offen"; const all=G.list(); const heute=todayISO();
+  const offen=all.filter(g=>!g.erledigt).sort((a,b)=>(a.bis||"9999").localeCompare(b.bis||"9999") || (a.erstellt||"").localeCompare(b.erstellt||""));
+  const erl=all.filter(g=>g.erledigt).sort((a,b)=>(b.erledigt||"").localeCompare(a.erledigt||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
+  const list = f==="offen" ? offen : f==="erledigt" ? erl : [...offen, ...erl];
+  const sum=new Map(); offen.forEach(g=>{ const k=(g.konfig||"").trim().split("\n")[0]; sum.set(k,(sum.get(k)||0)+(num(g.menge)||0)); });
+  return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}
+  <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span><button class="btn primary" data-act="g-new">+ Geschenk</button></div>
+  ${offen.length && f!=="erledigt"?`<div class="status"><b>Herzurichten:</b> ${[...sum].map(([k,n])=>`${fmtNum(n,2)} × ${esc(k)}`).join(" · ")}</div>`:""}
+  ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">+ Geschenk</button>`:""}</div>`}
+  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} Abhaken bucht nichts ab. Den Verkauf selbst bitte wie gewohnt als Rechnung eintragen.</p>`;
+}
+function gModal(g){
+  const isNew=!g.id;
+  const vorl=[...new Set(G.list().slice().sort((a,b)=>(b.geaendert||"").localeCompare(a.geaendert||"")).map(x=>(x.konfig||"").trim()).filter(Boolean))].slice(0,8);
+  openModal(`<div class="row"><h2>${isNew?"Neue Geschenk-Bestellung":"Geschenk-Bestellung"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Name",inp("name",g.name,'required placeholder="Wer hat bestellt?" autocomplete="off"'))}
+      ${F("Menge",inp("menge",g.menge!=null?fmtNum(num(g.menge),2):"1",'inputmode="decimal" required'))}
+      ${F("Konfiguration",`<textarea id="f-konfig" name="konfig" rows="3" placeholder="z. B. Set klein: 1 × Blütenhonig 250 g, 1 Bienenwachskerze, Schleife gold">${esc(g.konfig||"")}</textarea>${vorl.length?`<div class="gvorl"><span class="hint">Übernehmen:</span>${vorl.map((k,i)=>`<button type="button" class="btn" data-act="g-vorl" data-id="${i}">${esc(k.split("\n")[0].slice(0,40))}</button>`).join("")}</div>`:""}`,"full")}
+      ${F("Abholung / Lieferung bis",inp("bis",g.bis,'type="date"'))}
+      ${F("Telefon",inp("tel",g.tel,'type="tel" placeholder="optional"'))}
+      ${F("Erledigt",`<label class="gerl"><input type="checkbox" name="erledigt" value="1" ${g.erledigt?"checked":""}> verkauft / abgeholt</label>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="g-ask-del">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"geschenk", rec:g, vorl});
+}
+function gSubmit(ctx, d){
+  if(ctx.kind!=="geschenk") return false;
+  if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return true; }
+  const menge=num(d.menge); if(menge==null || menge<=0){ toast("Bitte eine Menge eingeben."); $("#f-menge").focus(); return true; }
+  if(!d.konfig){ toast("Bitte die Zusammenstellung beschreiben."); $("#f-konfig").focus(); return true; }
+  const r=ctx.rec, wer=G.wer();
+  const g={...r, id:r.id||uid(), name:d.name, menge, konfig:d.konfig, bis:d.bis||"", tel:d.tel||"", erledigt: d.erledigt ? (r.erledigt||todayISO()) : null};
+  if(!r.id){ g.erstellt=new Date().toISOString(); g.von=wer; }
+  if(d.erledigt && !r.erledigt) g.erledigtVon=wer; if(!d.erledigt) delete g.erledigtVon;
+  closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":"Geschenk-Bestellung angelegt"); });
+  return true;
+}
+function gClick(act, id){
+  switch(act){
+    case "g-new": gModal({}); return true;
+    case "g-edit": { const g=G.list().find(x=>x.id===id); if(g) gModal({...g}); return true; }
+    case "g-filter": state.gFilter=id; VK ? vkRender() : render(); return true;
+    case "g-tick": { const g=G.list().find(x=>x.id===id); if(!g) return true; const n={...g, erledigt: g.erledigt?null:todayISO()}; if(n.erledigt) n.erledigtVon=G.wer(); else delete n.erledigtVon;
+      busy(async()=>{ await G.save(n); toast(n.erledigt?`${g.name}: erledigt ✓`:`${g.name}: wieder offen`); }); return true; }
+    case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v!=null){ t.value=v; t.focus(); } return true; }
+    case "g-ask-del": $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Diese Geschenk-Bestellung löschen? Sie verschwindet auch bei allen Verkäufern. Zum Abschließen reicht das Häkchen.</span><div class="row"><button class="btn danger" type="button" data-act="g-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true;
+    case "g-do-del": { const r=modalCtx.rec; closeModal(false); busy(async()=>{ await G.save({...r, geloescht:true}); toast("Gelöscht"); }); return true; }
+    case "vk-tab": VKS.tab=id; vkRender(); window.scrollTo(0,0); return true;
   }
   return false;
 }
@@ -3151,7 +3274,7 @@ document.addEventListener("click", ev=>{
       const list=state.eintraege.filter(e=>e.typ==="ernte" && inSZ(e.datum)).sort((a,b)=>(a.datum||"").localeCompare(b.datum||""));
       saveCsv(`ernte-${SZ()}.csv`,[["Datum","Volk","Stand","Sorte","kg","Wassergehalt %","Notiz"],...list.map(e=>[fmtDate(e.datum),volkName(e.volkId),standName(e.standId,""),e.sorte,e.kg,e.wasser,e.notiz])]);
       break; }
-    default: if(!vkClick(act, id)) bizClick(act, id, t);
+    default: if(!gClick(act, id) && !vkClick(act, id)) bizClick(act, id, t);
   }
 });
 document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>{ state.tab=b.dataset.tab; state.volkId=null; render(); }));
@@ -3193,6 +3316,7 @@ document.addEventListener("keydown", ev=>{
 document.addEventListener("submit", ev=>{
   if(ev.target.id!=="sheet") return; ev.preventDefault();
   const ctx=modalCtx; const {kind,rec}=ctx; const d=formData();
+  if(gSubmit(ctx, d)) return;
   if(VK && kind==="doc"){ vkSubmit(ctx, d, ev); return; }
   if(vkSubmitAdmin(ctx, d)) return;
   if(bizSubmit(ctx, d, ev)) return;
@@ -3325,10 +3449,10 @@ function newEntry(vid, typ="durchsicht", volkIds){
   if(!active.length){ volkModal({}); toast("Lege zuerst ein Volk an."); return; }
   entryModal({volkIds: volkIds || [vid || state.volkId || active[0].id], typ});
 }
-$("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.d.ich && !VKS.gesperrt){ docModal({typ:"rechnung"}); VKS.sync(); } return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
+$("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.tab==="geschenke" && VKS.d.ich) gModal({}); else if(VKS.d.ich && !VKS.gesperrt){ docModal({typ:"rechnung"}); VKS.sync(); } return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
   else if(state.tab==="kassa" && !state.volkId) state.kSub==="ablage" ? ablageModal({}) : buchungModal({});
   else if(state.tab==="lager" && !state.volkId) bewModal();
-  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
+  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="geschenke" ? gModal({}) : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
   else newEntry(); });
 
 window.addEventListener("hashchange", ()=>{ if(state.loaded) nfcAufruf(); });
