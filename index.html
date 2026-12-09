@@ -389,9 +389,10 @@ const store = {
     if(i>=0) arr[i]=rec; else arr.push(rec);
     await this.persist(coll); render(); Sync.schedule();
     if(coll==="verkaeufe" && rec.verkaeuferId) VKA.queue(rec);
+    if(coll==="artikel" || (coll==="einstellungen" && (id==="firma"||id==="vk"))) VKA.bald();
     return id;
   },
-  async remove(coll, id){ state[coll] = state[coll].filter(x=>x.id!==id); Sync.tomb(coll,id); await this.persist(coll); render(); Sync.schedule(); },
+  async remove(coll, id){ state[coll] = state[coll].filter(x=>x.id!==id); Sync.tomb(coll,id); await this.persist(coll); render(); Sync.schedule(); if(coll==="artikel") VKA.bald(); },
   async replaceAll(daten, fotos){
     for(const c of COLLS){ state[c] = Array.isArray(daten[c]) ? daten[c] : []; await IDB.put("daten", c, state[c]); }
     for(const u of fotoMap.values()) URL.revokeObjectURL(u); fotoMap.clear(); await IDB.clear("fotos");
@@ -1825,7 +1826,7 @@ const Sync = {
         const now = this.merge(merged, this.localDoc());
         if(this.sig(now)!==this.sig(local)){
           for(const c of COLLS){ state[c]=now.daten[c]; await IDB.put("daten",c,state[c]); }
-          this.tombs = now.geloescht; render();
+          this.tombs = now.geloescht; render(); VKA.bald();
         } else this.tombs = now.geloescht;
         // hochladen, wenn die Cloud nicht schon diesen Stand hat
         if(!remote || force || this.sig(now)!==this.sig({daten:remote.daten||{}, geloescht:remote.geloescht||{}})){
@@ -2820,6 +2821,7 @@ const VKA = {
   katalog(){ const f={...firma()}; delete f.kassaAnfang; delete f.geaendert; delete f.id;
     return {artikel: sortArtikel().filter(a=>!a.aus).map(a=>({id:a.id, name:a.name, nr:a.nr||"", einheit:a.einheit||"", preis:num(a.preis), ust:a.ust??10})), firma:f,
       verkaeufer:(vkCfg().verkaeufer||[]).map(v=>({id:v.id, name:v.name, kz:v.kz, key:v.key, aktiv:v.aktiv!==false}))}; },
+  bald(){ if(VK || !this.aktiv()) return; clearTimeout(this.pubTimer); this.pubTimer=setTimeout(()=>this.run(), 1500); },
   queue(doc){
     if(!doc?.verkaeuferId || VK) return; const s=vkStatusVon(doc);
     this.upd(m=>{ m.pushed ||= {}; m.pending ||= {}; if(m.pushed[doc.id]===s) delete m.pending[doc.id]; else m.pending[doc.id]=s; });
@@ -2836,7 +2838,7 @@ const VKA = {
     this.busy=true; const c=vkCfg(); let neu=0;
     try{
       const k=this.katalog(); const sig=hashStr(JSON.stringify(k));
-      if(this.meta().pubSig!==sig){ await gas(c.url, {admin:c.admin, action:"publish", ...k}); this.upd(m=>m.pubSig=sig); }
+      if(this.meta().pubSig!==sig){ await gas(c.url, {admin:c.admin, action:"publish", ...k}); this.upd(m=>{ m.pubSig=sig; m.pubAt=new Date().toISOString(); }); if(laut) toast("Preisliste an die Verkäufer gesendet"); }
       const pend = Object.entries(this.meta().pending||{});
       if(pend.length){ await gas(c.url, {admin:c.admin, action:"status", updates:pend.map(([id,status])=>({id,status}))});
         this.upd(m=>{ m.pushed ||= {}; for(const [id,s] of pend){ m.pushed[id]=s; if(m.pending?.[id]===s) delete m.pending[id]; } }); }
@@ -2869,7 +2871,7 @@ function viewVk(){
     <div class="row"><button class="btn primary" data-act="vk-setup">Schnittstelle eintragen</button></div></div>`;
   const vs=(c.verkaeufer||[]).slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
   const stat = v => { const l=state.verkaeufe.filter(d=>d.verkaeuferId===v.id && !d.storniert && inSZ(d.datum)); return {n:l.length, sum:l.filter(d=>d.typ==="rechnung").reduce((a,d)=>a+docSumme(d).brutto,0)}; };
-  return `<div class="status" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${VKA.msg?`<span style="color:var(--bad)">${esc(VKA.msg)}</span>`:`Schnittstelle verbunden. Zuletzt abgerufen: ${m.last?esc(new Date(m.last).toLocaleString("de-AT")):"noch nie"}.`}</span><span class="spacer"></span><button class="btn" data-act="vk-pull">Jetzt abrufen</button><button class="btn ghost" data-act="vk-setup">Schnittstelle ändern</button></div>
+  return `<div class="status" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${VKA.msg?`<span style="color:var(--bad)">${esc(VKA.msg)}</span>`:`Schnittstelle verbunden. Zuletzt abgerufen: ${m.last?esc(new Date(m.last).toLocaleString("de-AT")):"noch nie"}. Preisliste an Verkäufer gesendet: ${m.pubAt?esc(new Date(m.pubAt).toLocaleString("de-AT")):"–"}.`}</span><span class="spacer"></span><button class="btn" data-act="vk-pull">Jetzt abrufen</button><button class="btn" data-act="vk-pub">Preisliste senden</button><button class="btn ghost" data-act="vk-setup">Schnittstelle ändern</button></div>
   <div class="row"><p class="sub" style="margin:0;max-width:65ch">Der Link ist der Schlüssel: Wer ihn hat, kann Verkäufe eintragen. Schick ihn nur an die Person selbst. Hilft jemand nicht mehr, sperre den Zugang.</p><span class="spacer"></span><button class="btn primary" data-act="vk-new">+ Verkäufer</button></div>
   ${vs.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Name</th><th>Kürzel</th><th>Status</th><th class="num">Belege ${SZ()}</th><th class="num">Umsatz ${SZ()}</th><th></th></tr></thead><tbody>
   ${vs.map(v=>{ const s=stat(v); return `<tr data-act="vk-edit" data-id="${esc(v.id)}" tabindex="0"><td>${esc(v.name)}</td><td>${esc(v.kz)}</td><td><span class="chip ${v.aktiv===false?"bad":"ok"}">${v.aktiv===false?"gesperrt":"aktiv"}</span></td><td class="num">${s.n}</td><td class="num">${eur(s.sum)}</td><td><button class="btn" style="padding:3px 9px;font-size:.8rem" data-act="vk-share" data-id="${esc(v.id)}">Link senden</button></td></tr>`; }).join("")}
@@ -2921,7 +2923,9 @@ const VKS = {
     try{
       if(this.queue.length){ const r=await gas(VK.u, {key:VK.k, action:"send", verkaeufe:this.queue}); const ok=new Set(r.ids||[]); this.queue=this.queue.filter(x=>!ok.has(x.id)); this.save(); }
       const r=await gas(VK.u, {key:VK.k, action:"init"});
+      const alt=JSON.stringify(this.d.artikel||[]);
       this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], stand:new Date().toISOString()}; this.save(); this.apply();
+      if(modalCtx?.kind==="doc" && alt!==JSON.stringify(this.d.artikel)){ modalCtx.pos=readPos(); refreshPos(); }
       this.st="ok"; this.msg=""; this.gesperrt=false;
     }catch(e){
       if(e.code==="gesperrt"||e.code==="key"){ this.gesperrt=true; this.st="fehler"; this.msg=e.message; }
@@ -2986,6 +2990,7 @@ function vkClick(act, id){
     // Admin
     case "vk-setup": vkSetupModal(); return true;
     case "vk-pull": VKA.run(true); return true;
+    case "vk-pub": VKA.upd(m=>{ delete m.pubSig; }); VKA.run(true); return true;
     case "vk-new": vkSellerModal({}); return true;
     case "vk-edit": { const v=(vkCfg().verkaeufer||[]).find(x=>x.id===id); if(v) vkSellerModal({...v}); return true; }
     case "vk-share": { const v=(vkCfg().verkaeufer||[]).find(x=>x.id===id); if(v) vkShare(v); return true; }
@@ -2995,7 +3000,7 @@ function vkClick(act, id){
     case "vk-link-paste": { const v=vkParse($("#vk-paste")?.value); if(!v){ toast("Das ist kein gültiger Verkäufer-Link."); return true; } localStorage.setItem(VK_KEY, JSON.stringify(v)); location.replace(location.pathname+"#vk="+b64e(JSON.stringify(v))); location.reload(); return true; }
     // Verkäufer
     case "vk-sync": VKS.sync(); return true;
-    case "vk-neu": if(!VK) return false; docModal({typ:"rechnung"}); return true;
+    case "vk-neu": if(!VK) return false; docModal({typ:"rechnung"}); VKS.sync(); return true;
     case "vk-view": { const x=vkListe().find(y=>y.id===id); if(x) vkViewModal(x); return true; }
     case "vk-pdf": { const x=vkListe().find(y=>y.id===id); if(x) pdfAusgeben(vkBelegDoc(x), teilenGeraet()); return true; }
     case "vk-exit": {
@@ -3317,7 +3322,7 @@ function newEntry(vid, typ="durchsicht", volkIds){
   if(!active.length){ volkModal({}); toast("Lege zuerst ein Volk an."); return; }
   entryModal({volkIds: volkIds || [vid || state.volkId || active[0].id], typ});
 }
-$("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.d.ich && !VKS.gesperrt) docModal({typ:"rechnung"}); return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
+$("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.d.ich && !VKS.gesperrt){ docModal({typ:"rechnung"}); VKS.sync(); } return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
   else if(state.tab==="kassa" && !state.volkId) state.kSub==="ablage" ? ablageModal({}) : buchungModal({});
   else if(state.tab==="lager" && !state.volkId) bewModal();
   else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
