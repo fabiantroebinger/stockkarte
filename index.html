@@ -241,6 +241,7 @@ table.zb td.nr{font-family:var(--f-mono);font-weight:500;white-space:nowrap}
 .saisonsel{display:inline-flex;gap:6px;align-items:center;font-size:.82rem;color:var(--muted);font-weight:600}
 .saisonsel select{width:auto;padding:5px 8px;font-weight:600;color:var(--ink)}
 .status.past{color:var(--ink);border-color:var(--accent);background:var(--accent-soft);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.nfclist{display:flex;flex-direction:column;gap:6px}.nfcrow{display:flex;align-items:center;gap:10px;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}.nfcrow>div:first-child{min-width:0}.nfclink{font:.74rem var(--f-mono);color:var(--muted);word-break:break-all}
 .syncpill{font:600 .78rem var(--f-body);border:1px solid var(--line);background:var(--sunk);color:var(--muted);border-radius:99px;padding:4px 10px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
 .syncpill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--sc,var(--muted))}
 .syncpill.ok{--sc:var(--ok);color:var(--ink)} .syncpill.busy{--sc:var(--accent);color:var(--ink)} .syncpill.warn{--sc:var(--warn);color:var(--warn)} .syncpill.bad{--sc:var(--bad);color:var(--bad)}
@@ -364,6 +365,7 @@ const store = {
       state.note = "Dieser Browser erlaubt hier keinen dauerhaften Speicher (z. B. privates Fenster). Einträge gehen beim Schließen verloren.";
     }
     state.loaded = true; render();
+    nfcAufruf();
     Sync.start();
   },
   async persist(coll){ if(!IDB.db) return; try{ await IDB.put("daten", coll, state[coll]); }catch(e){ toast("Speichern im Browser fehlgeschlagen. Ist der Speicher voll?"); throw e; } },
@@ -512,6 +514,7 @@ function viewVoelker(){
     ${state.voelker.some(v=>v.beispiel)||state.staende.some(s=>s.beispiel)?`<button class="btn ghost" data-act="clear-examples">Beispiele entfernen</button>`:""}
     ${hasV&&S.length?`<button class="btn" data-act="umzug">Umziehen / Wandern</button>`:""}
     ${state.voelker.length>1?`<button class="btn" data-act="batch">Mehrere behandeln / füttern</button>`:""}
+    ${hasV?`<button class="btn" data-act="nfc-open">NFC-Aufkleber</button>`:""}
     <button class="btn" data-act="new-stand">+ Stand</button><button class="btn" data-act="new-volk">+ Volk</button></div>`;
   if(!hasV && !S.length) return h + `<div class="empty"><h3>Noch keine Stände und Völker</h3><p>Lege zuerst deine Bienenstände an, feste Stände und Wanderstände. Dann bekommt jedes Volk eine Stockkarte und einen Stand. Durchsichten, Varroa, Behandlungen, Fütterung, Ernte und Wanderungen hältst du danach pro Volk fest.</p><div class="row"><button class="btn primary" data-act="new-stand">Ersten Stand anlegen</button><button class="btn" data-act="load-examples">Mit Beispieldaten ausprobieren</button><label class="btn" style="position:relative">Sicherung einlesen<input type="file" id="restore-file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div></div>`;
   const ohne = state.voelker.filter(v=>!standById(v.standId));
@@ -888,6 +891,7 @@ function volkModal(v){
       ${F("Herkunft der Königin",inp("herkunft",v.herkunft,'placeholder="z. B. Nachschaffung, Züchter"'))}
       ${F("Gebildet am",inp("gebildet",v.gebildet,'type="date"'))}
       ${F("Status",seg("status",[["aktiv","aktiv"],["aufgelöst","aufgelöst / vereinigt"]],v.status||"aktiv"),"full")}
+      ${F("NFC-Aufkleber",inp("nfc",v.nfc,'placeholder="noch keiner" autocomplete="off" spellcheck="false" style="font-family:var(--f-mono)"')+`<span class="hint">Wird beim Beschreiben oder ersten Scannen gesetzt. Leeren, um den Aufkleber freizugeben.</span>`)}
       ${F("Notiz",`<textarea id="f-vnotiz" name="notiz">${esc(v.notiz||"")}</textarea>`,"full")}
     </div>
     <div id="confirm-slot"></div>
@@ -1417,6 +1421,7 @@ function unitModal(u){
       ${F("Nummer",inp("nr",u.nr,'required'))}
       ${F("Typ",`<select id="f-etyp1" name="typ">${opts(E_TYPEN,u.typ,false)}</select>`)}
       ${F("Standort",inp("ort",u.ort,'list="eorte3"')+`<datalist id="eorte3">${orte.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>`)}
+      ${F("NFC-Aufkleber",inp("nfc",u.nfc,'placeholder="noch keiner" autocomplete="off" spellcheck="false" style="font-family:var(--f-mono)"'))}
       ${F("Zyklen genutzt",`<span class="val" style="padding:9px 0">${esc(u.zyklen||0)}</span>`)}
       ${F("Notiz",`<textarea id="f-enotiz" name="notiz">${esc(u.notiz||"")}</textarea>`,"full")}
     </div>
@@ -1883,6 +1888,99 @@ function odModal(){
 }
 
 
+// =====================================================================
+// NFC-Aufkleber: jeder Aufkleber trägt einen Link mit Code (#nfc=…). Beim Scannen öffnet sich das zugeordnete Volk.
+// =====================================================================
+const NFC_ALPHA = "abcdefghjkmnpqrstuvwxyz23456789";
+const nfcKann = () => "NDEFReader" in window;
+function nfcFind(code){
+  code=(code||"").toLowerCase(); if(!code) return null;
+  const v=state.voelker.find(x=>(x.nfc||"").toLowerCase()===code); if(v) return {kind:"volk", rec:v};
+  const u=state.einheiten.find(x=>(x.nfc||"").toLowerCase()===code); return u ? {kind:"unit", rec:u} : null;
+}
+function nfcNeu(){ let c; do{ c=Array.from(crypto.getRandomValues(new Uint8Array(6)), b=>NFC_ALPHA[b%NFC_ALPHA.length]).join(""); }while(nfcFind(c) || (state.nfcFrei||[]).includes(c)); return c; }
+const nfcLink = code => Sync.redirectUri()+"#nfc="+encodeURIComponent(code);
+const nfcRecName = h => h.kind==="volk" ? h.rec.name : "Einheit "+h.rec.nr;
+
+function nfcAufruf(){
+  const m=/[#&]nfc=([a-z0-9]+)/i.exec(location.hash); if(!m) return;
+  history.replaceState(null, "", location.pathname+location.search);
+  const code=m[1].toLowerCase(), hit=nfcFind(code);
+  if(hit && !(hit.kind==="volk" && hit.rec.status==="aufgelöst")) nfcOeffnen(hit);
+  else nfcZuordnen(code, hit);
+}
+function nfcOeffnen(hit){
+  if(modalCtx) closeModal(false);
+  if(hit.kind==="volk"){ state.tab="voelker"; state.volkId=hit.rec.id; render(); window.scrollTo(0,0); newEntry(hit.rec.id, "durchsicht"); }
+  else { state.tab="begattung"; state.volkId=null; render(); unitModal({...hit.rec}); }
+}
+function nfcZuordnen(code, alt){
+  const vs=state.voelker.filter(v=>v.status!=="aufgelöst").sort(byName);
+  const us=[...state.einheiten].sort((a,b)=>String(a.nr||"").localeCompare(String(b.nr||""),"de",{numeric:true}));
+  if(modalCtx) closeModal(false);
+  openModal(`<div class="row"><h2>Neuer NFC-Aufkleber</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Dieser Aufkleber (Code <strong style="font-family:var(--f-mono)">${esc(code)}</strong>) ist noch nicht zugeordnet${alt?` – zuletzt gehörte er zu „${esc(nfcRecName(alt))}“ (aufgelöst)`:""}. Wähle, an welchem Volk er hängt. Ab dann öffnet er immer direkt dieses Volk.</p>
+    <div class="fields">${F("Gehört zu", `<select id="f-nfcziel" name="ziel" required><option value="">– bitte wählen –</option>
+      <optgroup label="Völker">${vs.map(v=>`<option value="v:${esc(v.id)}">${esc(v.name)}${standName(v.standId)?" · "+esc(standName(v.standId)):""}${v.nfc?" (hat schon einen Aufkleber)":""}</option>`).join("")}</optgroup>
+      ${us.length?`<optgroup label="Begattungseinheiten">${us.map(u=>`<option value="u:${esc(u.id)}">Einheit ${esc(u.nr)}${u.nfc?" (hat schon einen Aufkleber)":""}</option>`).join("")}</optgroup>`:""}
+      </select><span class="hint">Hatte das Volk schon einen Aufkleber, gilt ab jetzt dieser neue.</span>`, "full")}</div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Zuordnen und öffnen</button></div>`,
+  {kind:"nfczuord", rec:{code, alt}});
+}
+
+// Link für ein Volk/eine Einheit holen; fehlt der Code, wird er sofort vergeben (synchron, damit Kopieren/Schreiben im Tippen bleibt)
+function nfcLinkFuer(key){
+  const [t, rid]=key.split(":"); const coll = t==="v" ? "voelker" : "einheiten";
+  const r=state[coll].find(x=>x.id===rid); if(!r) return null;
+  let code=r.nfc;
+  if(!code){ code=nfcNeu(); const o={...r, nfc:code}; delete o.geaendert;
+    store.save(coll, o).then(()=>{ const row=document.getElementById("nfcrow-"+t+"-"+rid); const n=state[coll].find(x=>x.id===rid); if(row && n) row.outerHTML=nfcRow(t, n); }).catch(()=>toast("Speichern fehlgeschlagen.")); }
+  return nfcLink(code);
+}
+function nfcKopieren(link){
+  if(!navigator.clipboard){ toast("Kopieren nicht möglich – Link lang drücken und kopieren."); return; }
+  navigator.clipboard.writeText(link).then(()=>toast("Link kopiert – jetzt in NFC Tools einfügen"), ()=>toast("Kopieren nicht möglich – Link lang drücken und kopieren."));
+}
+async function nfcSchreiben(link){
+  try{ const nd=new NDEFReader(); toast("Handy jetzt an den Aufkleber halten …"); await nd.write({records:[{recordType:"url", data:link}]}); toast("Aufkleber beschrieben ✓"); }
+  catch(e){ toast(e?.name==="NotAllowedError" ? "NFC wurde nicht erlaubt." : "Beschreiben fehlgeschlagen: "+(e?.message||e)); }
+}
+function nfcRow(t, r){
+  const key=t+":"+r.id, link=r.nfc?nfcLink(r.nfc):"";
+  const name = t==="v" ? esc(r.name) : "Einheit "+esc(r.nr);
+  const wo = t==="v" ? esc(standName(r.standId)||"") : esc(r.ort||"");
+  return `<div class="nfcrow" id="nfcrow-${t}-${esc(r.id)}"><div><strong>${name}</strong>${wo?` <span class="sub">· ${wo}</span>`:""}<br>${link?`<span class="nfclink">${esc(link)}</span>`:`<span class="sub">noch kein Aufkleber</span>`}</div>
+    <div class="row" style="gap:6px;flex-wrap:nowrap">${nfcKann()?`<button class="btn primary" type="button" data-act="nfc-write" data-id="${esc(key)}">Beschreiben</button>`:""}<button class="btn ${nfcKann()?"":"primary"}" type="button" data-act="nfc-copy" data-id="${esc(key)}">${link?"Link kopieren":"Link erstellen"}</button></div></div>`;
+}
+function nfcModal(){
+  const vs=state.voelker.filter(v=>v.status!=="aufgelöst").sort((a,b)=>(standName(a.standId)||"~").localeCompare(standName(b.standId)||"~","de") || byName(a,b));
+  const us=[...state.einheiten].sort((a,b)=>String(a.nr||"").localeCompare(String(b.nr||""),"de",{numeric:true}));
+  const frei = state.nfcFrei||[];
+  const http = location.protocol.startsWith("http");
+  openModal(`<div class="row"><h2>NFC-Aufkleber</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Halte das Handy an den Aufkleber am Volk – die Stockkarte öffnet dieses Volk direkt mit einer neuen Durchsicht. Ein Aufkleber gehört fest zu einem Volk, bis du ihn im Volk unter „NFC-Aufkleber“ leerst oder einen neuen zuordnest.</p>
+    ${!http?`<div class="confirm"><span>Die App ist als Datei geöffnet. Aufkleber-Links funktionieren nur mit der Internetadresse (z. B. GitHub Pages).</span></div>`:""}
+    ${nfcKann()
+      ? `<div class="status">Dieses Gerät kann Aufkleber direkt beschreiben: „Beschreiben“ tippen und das Handy an den Aufkleber halten.</div>`
+      : `<details class="status"><summary style="cursor:pointer"><strong>So beschreibst du einen Aufkleber mit dem iPhone</strong> (App „NFC Tools“, kostenlos)</summary>
+          <ol class="steps" style="margin-top:8px">
+            <li>Hier beim Volk auf <em>Link erstellen</em> bzw. <em>Link kopieren</em> tippen.</li>
+            <li>In NFC Tools: <em>Schreiben</em> → <em>Datensatz hinzufügen</em> → <em>URL / URI</em>.</li>
+            <li>Link einfügen. Gibt NFC Tools „https://“ schon vor, den Link ohne „https://“ einfügen. → <em>OK</em>.</li>
+            <li><em>Schreiben</em> tippen und das iPhone mit der Oberkante an den Aufkleber halten.</li>
+            <li>Testen: iPhone entsperrt an den Aufkleber halten → Hinweis antippen → die Stockkarte öffnet das Volk.</li>
+          </ol>
+          <p class="sub" style="margin:6px 0 0">Tipp fürs iPhone: Die Stockkarte in Safari nutzen (nicht über das Home-Bildschirm-Symbol), denn Aufkleber öffnen immer Safari.</p></details>`}
+    <h3 style="margin:6px 0 0">Völker</h3>
+    <div class="nfclist">${vs.length?vs.map(v=>nfcRow("v",v)).join(""):`<p class="sub">Noch keine Völker.</p>`}</div>
+    ${us.length?`<details><summary style="cursor:pointer"><strong>Begattungseinheiten</strong> <span class="sub">(${us.length})</span></summary><div class="nfclist">${us.map(u=>nfcRow("u",u)).join("")}</div></details>`:""}
+    <h3 style="margin:6px 0 0">Aufkleber auf Vorrat</h3>
+    <p class="sub" style="margin:0">Aufkleber beschreiben, ohne schon ein Volk festzulegen. Beim ersten Scannen am Stand fragt die App, zu welchem Volk er gehört.</p>
+    <div class="nfclist" id="nfcfrei">${frei.map(c=>`<div class="nfcrow"><div><span class="nfclink">${esc(nfcLink(c))}</span></div><div class="row" style="gap:6px;flex-wrap:nowrap">${nfcKann()?`<button class="btn primary" type="button" data-act="nfc-write-code" data-id="${esc(c)}">Beschreiben</button>`:""}<button class="btn" type="button" data-act="nfc-copy-code" data-id="${esc(c)}">Link kopieren</button></div></div>`).join("")}</div>
+    <div class="row"><button class="btn" type="button" data-act="nfc-frei">+ Freien Link erzeugen</button></div>`,
+  {kind:"nfc", rec:{}});
+}
+
 // ---------- Datensicherung ----------
 async function backup(){
   const blobToDataURL = b => new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(r.error); r.readAsDataURL(b); });
@@ -1991,6 +2089,11 @@ document.addEventListener("click", ev=>{
           const c=Sync.cfg(); if(c.clientId!==v){ c.clientId=v; Sync.setCfg(c); OD.msal=null; } } }
       Sync.login(); break; }
     case "od-logout": Sync.logout(); closeModal(); break;
+    case "nfc-open": nfcModal(); break;
+    case "nfc-copy": case "nfc-write": { const link=nfcLinkFuer(id); if(!link) break; if(act==="nfc-write") nfcSchreiben(link); else nfcKopieren(link); break; }
+    case "nfc-copy-code": nfcKopieren(nfcLink(id)); break;
+    case "nfc-write-code": nfcSchreiben(nfcLink(id)); break;
+    case "nfc-frei": state.nfcFrei=[...(state.nfcFrei||[]), nfcNeu()].slice(-12); nfcModal(); setTimeout(()=>$("#nfcfrei .nfcrow:last-child")?.scrollIntoView({block:"center"}),50); break;
     case "od-sync": Sync.run(); break;
     case "alle-jahre": state.alleJahre=!state.alleJahre; render(); break;
     case "backup": backup(); break;
@@ -2109,6 +2212,7 @@ document.addEventListener("submit", ev=>{
   const ctx=modalCtx; const {kind,rec}=ctx; const d=formData();
   if(kind==="volk"){
     if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return; }
+    if(d.nfc){ d.nfc=d.nfc.toLowerCase(); const h=nfcFind(d.nfc); if(h && h.rec.id!==rec.id){ toast(`Dieser Aufkleber gehört schon zu „${nfcRecName(h)}“.`); $("#f-nfc").focus(); return; } }
     const body={...d}; if(rec.beispiel) body.beispiel=true; if(rec.id) body.id=rec.id;
     const moved = rec.id && (rec.standId||"") !== (d.standId||"") && (rec.standId || !rec.standort);
     closeModal(false); busy(async()=>{
@@ -2170,10 +2274,20 @@ document.addEventListener("submit", ev=>{
     closeModal(false);
     busy(async()=>{ const n=await applyEAction(action, ids, d); state.esel.clear(); render();
       toast(n===ids.length ? `${E_ACTION_LABEL[action]}: ${n===1?"1 Einheit":n+" Einheiten"}` : `${n} von ${ids.length} Einheiten geändert, die übrigen passen nicht zu diesem Schritt.`); });
+  } else if(kind==="nfczuord"){
+    const [t, zid]=(d.ziel||"").split(":"); if(!zid){ toast("Bitte auswählen, zu welchem Volk der Aufkleber gehört."); return; }
+    const coll = t==="v" ? "voelker" : "einheiten";
+    closeModal(false); busy(async()=>{
+      if(rec.alt){ const o={...rec.alt.rec}; delete o.nfc; delete o.geaendert; await store.save(rec.alt.kind==="volk"?"voelker":"einheiten", o); }
+      const r={...state[coll].find(x=>x.id===zid)}; delete r.geaendert; r.nfc=rec.code; await store.save(coll, r);
+      state.nfcFrei=(state.nfcFrei||[]).filter(c=>c!==rec.code);
+      toast("Aufkleber zugeordnet"); nfcOeffnen({kind:t==="v"?"volk":"unit", rec:state[coll].find(x=>x.id===zid)});
+    });
   } else if(kind==="unit"){
     if(!d.nr){ toast("Bitte eine Nummer eingeben."); return; }
     if(state.einheiten.some(u=>u.id!==rec.id && (u.nr||"").toLowerCase()===d.nr.toLowerCase())){ toast(`Die Nummer ${d.nr} gibt es schon.`); return; }
-    const body={...rec, nr:d.nr, typ:d.typ, ort:d.ort||"", notiz:d.notiz||""}; delete body.geaendert;
+    if(d.nfc){ d.nfc=d.nfc.toLowerCase(); const h=nfcFind(d.nfc); if(h && h.rec.id!==rec.id){ toast(`Dieser Aufkleber gehört schon zu „${nfcRecName(h)}“.`); return; } }
+    const body={...rec, nr:d.nr, typ:d.typ, ort:d.ort||"", notiz:d.notiz||""}; delete body.geaendert; if(d.nfc) body.nfc=d.nfc; else delete body.nfc;
     closeModal(false); busy(async()=>{ await store.save("einheiten", body); toast("Einheit gespeichert"); });
   } else if(kind==="zbbulk"){
     const ser = state.serien.find(s=>s.id===d.serieId); const n = Math.min(200, parseInt(d.anzahl||"0",10)||0);
@@ -2227,6 +2341,7 @@ function newEntry(vid, typ="durchsicht", volkIds){
 }
 $("#fab").addEventListener("click",()=>{ if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal(); else newEntry(); });
 
+window.addEventListener("hashchange", ()=>{ if(state.loaded) nfcAufruf(); });
 render();
 store.init();
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
