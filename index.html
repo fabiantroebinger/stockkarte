@@ -401,7 +401,7 @@ const store = {
     if(coll==="artikel" || (coll==="einstellungen" && (id==="firma"||id==="vk"))) VKA.bald();
     return id;
   },
-  async remove(coll, id){ state[coll] = state[coll].filter(x=>x.id!==id); Sync.tomb(coll,id); await this.persist(coll); render(); Sync.schedule(); if(coll==="artikel") VKA.bald(); },
+  async remove(coll, id){ state[coll] = state[coll].filter(x=>x.id!==id); Sync.tomb(coll,id); await this.persist(coll); render(); Sync.schedule(); if(coll==="artikel" || coll==="verkaeufe") VKA.bald(); },
   async replaceAll(daten, fotos){
     for(const c of COLLS){ state[c] = Array.isArray(daten[c]) ? daten[c] : []; await IDB.put("daten", c, state[c]); }
     for(const u of fotoMap.values()) URL.revokeObjectURL(u); fotoMap.clear(); await IDB.clear("fotos");
@@ -2864,11 +2864,13 @@ const VKA = {
     try{
       const k=this.katalog(); const sig=hashStr(JSON.stringify(k));
       if(this.meta().pubSig!==sig){ await gas(c.url, {admin:c.admin, action:"publish", ...k}); this.upd(m=>{ m.pubSig=sig; m.pubAt=new Date().toISOString(); }); if(laut) toast("Preisliste an die Verkäufer gesendet"); }
+      const tote = Object.keys(Sync.tombs?.verkaeufe||{});
+      if(tote.some(id=>this.meta().pushed?.[id]!=="gelöscht")) this.upd(m=>{ m.pushed ||= {}; m.pending ||= {}; for(const id of tote) if(m.pushed[id]!=="gelöscht") m.pending[id]="gelöscht"; });
       const pend = Object.entries(this.meta().pending||{});
       if(pend.length){ await gas(c.url, {admin:c.admin, action:"status", updates:pend.map(([id,status])=>({id,status}))});
         this.upd(m=>{ m.pushed ||= {}; for(const [id,s] of pend){ m.pushed[id]=s; if(m.pending?.[id]===s) delete m.pending[id]; } }); }
       const r = await gas(c.url, {admin:c.admin, action:"pull", since:this.meta().since||""});
-      for(const s of r.verkaeufe||[]){ if(!s.id || docById(s.id) || Sync.tombs?.verkaeufe?.[s.id]) continue; await vkImport(s); neu++; }
+      for(const s of r.verkaeufe||[]){ if(!s.id || s.status==="gelöscht" || docById(s.id) || Sync.tombs?.verkaeufe?.[s.id]) continue; await vkImport(s); neu++; }
       this.upd(m=>{ m.since=r.jetzt; m.last=new Date().toISOString(); });
       this.msg="";
       try{ if(await this.gSync(c) && state.tab==="verkauf" && !modalCtx) render(); G.fehler=""; }catch(e){ G.fehler=G.fehlerText(e); }
@@ -2972,7 +2974,7 @@ function vkStart(){
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") VKS.sync(); });
   setInterval(()=>{ if(document.visibilityState==="visible") VKS.sync(); }, 120000);
 }
-function vkListe(){ const q=new Set(VKS.queue.map(x=>x.id)); return [...VKS.queue.map(x=>({...x, status:"wartet"})), ...(VKS.d.verkaeufe||[]).filter(x=>!q.has(x.id))].sort((a,b)=>(b.datum||"").localeCompare(a.datum||"") || (b.nr||"").localeCompare(a.nr||"","de",{numeric:true})); }
+function vkListe(){ const q=new Set(VKS.queue.map(x=>x.id)); return [...VKS.queue.map(x=>({...x, status:"wartet"})), ...(VKS.d.verkaeufe||[]).filter(x=>!q.has(x.id) && x.status!=="gelöscht")].sort((a,b)=>(b.datum||"").localeCompare(a.datum||"") || (b.nr||"").localeCompare(a.nr||"","de",{numeric:true})); }
 function vkRender(){
   $("#fab").textContent=VKS.tab==="geschenke"?"+ Geschenk":"+ Verkauf"; $("#fab").style.display = VKS.d.ich && !VKS.gesperrt ? "" : "none";
   const f=VKS.d.firma||{}; const v=$("#view");
