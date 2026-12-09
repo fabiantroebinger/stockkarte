@@ -3071,6 +3071,7 @@ function vkSubmitAdmin(ctx, d){
 }
 
 // ---------- Geschenk-Bestellungen (Imker und Verkäufer) ----------
+const G_VERP = ["Holzscheibe","Tasche","Korb","Klarsicht"];
 const G = {
   vk:{since:"", list:[], pend:{}}, fehler:"",
   vkLoad(){ try{ Object.assign(this.vk, JSON.parse(localStorage.getItem("stockkarte-vk-gesch")||"{}")); }catch(e){} state.geschenke=this.vk.list; },
@@ -3102,7 +3103,7 @@ function gZeile(g, heute){
   return `<div class="gitem${g.erledigt?" done":""}">
     <button class="gcheck" data-act="g-tick" data-id="${esc(g.id)}" aria-pressed="${!!g.erledigt}" aria-label="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}" title="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}">${g.erledigt?"✓":""}</button>
     <div class="gbody" data-act="g-edit" data-id="${esc(g.id)}" tabindex="0">
-      <div class="gtop"><b>${fmtNum(num(g.menge)||0,2)} ×</b><span class="gname">${esc(g.name)}</span>${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}</div>
+      <div class="gtop"><b>${fmtNum(num(g.menge)||0,2)} ×</b><span class="gname">${esc(g.name)}</span>${g.verp?`<span class="chip serie">${esc(g.verp)}</span>`:""}${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}</div>
       <div class="gkonf">${esc(g.konfig||"")}</div>
       ${info?`<div class="sub">${info}</div>`:""}
     </div></div>`;
@@ -3112,7 +3113,7 @@ function viewGeschenke(){
   const offen=all.filter(g=>!g.erledigt).sort((a,b)=>(a.bis||"9999").localeCompare(b.bis||"9999") || (a.erstellt||"").localeCompare(b.erstellt||""));
   const erl=all.filter(g=>g.erledigt).sort((a,b)=>(b.erledigt||"").localeCompare(a.erledigt||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
   const list = f==="offen" ? offen : f==="erledigt" ? erl : [...offen, ...erl];
-  const sum=new Map(); offen.forEach(g=>{ const k=(g.konfig||"").trim().split("\n")[0]; sum.set(k,(sum.get(k)||0)+(num(g.menge)||0)); });
+  const sum=new Map(); offen.forEach(g=>{ const k=(g.konfig||"").trim().split("\n")[0]+(g.verp?" ("+g.verp+")":""); sum.set(k,(sum.get(k)||0)+(num(g.menge)||0)); });
   return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}
   <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span><button class="btn primary" data-act="g-new">+ Geschenk</button></div>
   ${offen.length && f!=="erledigt"?`<div class="status"><b>Herzurichten:</b> ${[...sum].map(([k,n])=>`${fmtNum(n,2)} × ${esc(k)}`).join(" · ")}</div>`:""}
@@ -3121,12 +3122,14 @@ function viewGeschenke(){
 }
 function gModal(g){
   const isNew=!g.id;
-  const vorl=[...new Set(G.list().slice().sort((a,b)=>(b.geaendert||"").localeCompare(a.geaendert||"")).map(x=>(x.konfig||"").trim()).filter(Boolean))].slice(0,8);
+  const vorl=[...new Set(G.list().slice().sort((a,b)=>(b.geaendert||"").localeCompare(a.geaendert||"")).map(x=>(x.konfig||"").trim()).filter(Boolean))].slice(0,8)
+    .map(k=>({k, verp:G.list().filter(x=>(x.konfig||"").trim()===k).sort((a,b)=>(b.geaendert||"").localeCompare(a.geaendert||""))[0]?.verp||""}));
   openModal(`<div class="row"><h2>${isNew?"Neue Geschenk-Bestellung":"Geschenk-Bestellung"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
     <div class="fields">
       ${F("Name",inp("name",g.name,'required placeholder="Wer hat bestellt?" autocomplete="off"'))}
       ${F("Menge",inp("menge",g.menge!=null?fmtNum(num(g.menge),2):"1",'inputmode="decimal" required'))}
-      ${F("Konfiguration",`<textarea id="f-konfig" name="konfig" rows="3" placeholder="z. B. Set klein: 1 × Blütenhonig 250 g, 1 Bienenwachskerze, Schleife gold">${esc(g.konfig||"")}</textarea>${vorl.length?`<div class="gvorl"><span class="hint">Übernehmen:</span>${vorl.map((k,i)=>`<button type="button" class="btn" data-act="g-vorl" data-id="${i}">${esc(k.split("\n")[0].slice(0,40))}</button>`).join("")}</div>`:""}`,"full")}
+      ${F("Konfiguration",`<textarea id="f-konfig" name="konfig" rows="3" placeholder="z. B. Set klein: 1 × Blütenhonig 250 g, 1 Bienenwachskerze, Schleife gold">${esc(g.konfig||"")}</textarea>${vorl.length?`<div class="gvorl"><span class="hint">Übernehmen:</span>${vorl.map((v,i)=>`<button type="button" class="btn" data-act="g-vorl" data-id="${i}">${esc(v.k.split("\n")[0].slice(0,40))}${v.verp?" · "+esc(v.verp):""}</button>`).join("")}</div>`:""}`,"full")}
+      ${F("Verpackung",seg("verp",[["","ohne"],...G_VERP.map(v=>[v,v])],g.verp||""),"full")}
       ${F("Abholung / Lieferung bis",inp("bis",g.bis,'type="date"'))}
       ${F("Telefon",inp("tel",g.tel,'type="tel" placeholder="optional"'))}
       ${F("Erledigt",`<label class="gerl"><input type="checkbox" name="erledigt" value="1" ${g.erledigt?"checked":""}> verkauft / abgeholt</label>`,"full")}
@@ -3140,7 +3143,7 @@ function gSubmit(ctx, d){
   const menge=num(d.menge); if(menge==null || menge<=0){ toast("Bitte eine Menge eingeben."); $("#f-menge").focus(); return true; }
   if(!d.konfig){ toast("Bitte die Zusammenstellung beschreiben."); $("#f-konfig").focus(); return true; }
   const r=ctx.rec, wer=G.wer();
-  const g={...r, id:r.id||uid(), name:d.name, menge, konfig:d.konfig, bis:d.bis||"", tel:d.tel||"", erledigt: d.erledigt ? (r.erledigt||todayISO()) : null};
+  const g={...r, id:r.id||uid(), name:d.name, menge, konfig:d.konfig, verp:d.verp||"", bis:d.bis||"", tel:d.tel||"", erledigt: d.erledigt ? (r.erledigt||todayISO()) : null};
   if(!r.id){ g.erstellt=new Date().toISOString(); g.von=wer; }
   if(d.erledigt && !r.erledigt) g.erledigtVon=wer; if(!d.erledigt) delete g.erledigtVon;
   closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":"Geschenk-Bestellung angelegt"); });
@@ -3153,7 +3156,7 @@ function gClick(act, id){
     case "g-filter": state.gFilter=id; VK ? vkRender() : render(); return true;
     case "g-tick": { const g=G.list().find(x=>x.id===id); if(!g) return true; const n={...g, erledigt: g.erledigt?null:todayISO()}; if(n.erledigt) n.erledigtVon=G.wer(); else delete n.erledigtVon;
       busy(async()=>{ await G.save(n); toast(n.erledigt?`${g.name}: erledigt ✓`:`${g.name}: wieder offen`); }); return true; }
-    case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v!=null){ t.value=v; t.focus(); } return true; }
+    case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v){ t.value=v.k; const r=$(`#sheet input[name=verp][value="${v.verp}"]`); if(r) r.checked=true; t.focus(); } return true; }
     case "g-ask-del": $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Diese Geschenk-Bestellung löschen? Sie verschwindet auch bei allen Verkäufern. Zum Abschließen reicht das Häkchen.</span><div class="row"><button class="btn danger" type="button" data-act="g-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true;
     case "g-do-del": { const r=modalCtx.rec; closeModal(false); busy(async()=>{ await G.save({...r, geloescht:true}); toast("Gelöscht"); }); return true; }
     case "vk-tab": VKS.tab=id; vkRender(); window.scrollTo(0,0); return true;
