@@ -1,5 +1,5 @@
-STOCKKARTE – eigenständige Version mit OneDrive-Abgleich
-=========================================================
+STOCKKARTE – eigenständige Version mit Abgleich über Google Drive oder OneDrive
+==============================================================================
 
 Inhalt dieses Ordners
   index.html             die App
@@ -9,44 +9,69 @@ Inhalt dieses Ordners
 
 So funktioniert es
   Jedes Gerät speichert die Daten im Browser und arbeitet auch ohne Netz.
-  Mit OneDrive verbunden, gleicht die App beim Öffnen, nach jeder Änderung
-  und alle 2 Minuten mit deinem OneDrive ab (Ordner „Apps/Stockkarte“).
-  Fotos werden mit abgeglichen.
+  Mit Google Drive (oder OneDrive) verbunden, gleicht die App beim Öffnen,
+  nach jeder Änderung und alle 2 Minuten ab. Fotos werden mit abgeglichen.
   Ändert man auf zwei Geräten offline, werden die Einträge zusammengeführt.
   Nur wenn derselbe Eintrag auf zwei Geräten geändert wurde, gilt die neuere Änderung.
+  Alle Geräte müssen denselben Speicherort und dasselbe Konto verwenden.
 
 
 EINRICHTUNG (einmalig)
 ----------------------
 
-1) App ins Internet stellen (nötig für Handy und OneDrive)
+1) App ins Internet stellen (nötig für Handy und Abgleich)
    Den ganzen Ordner auf einen Webspeicher mit HTTPS hochladen,
-   z. B. GitHub Pages, Netlify, Cloudflare Pages oder eigenen Webspace.
-   Die Adresse merken, z. B. https://deinname.github.io/stockkarte/
+   z. B. GitHub Pages. Die Adresse merken,
+   z. B. https://deinname.github.io/stockkarte/
 
-2) App bei Microsoft registrieren (ca. 10 Minuten, kostenlos)
-   a. https://entra.microsoft.com öffnen und mit dem Microsoft-Konto
-      anmelden, das auch dein OneDrive hat.
-   b. „App-Registrierungen“ → „Neue Registrierung“
-        Name: Stockkarte
-        Unterstützte Kontotypen: „Nur persönliche Microsoft-Konten“
-        Umleitungs-URI: Plattform „Single-Page-Anwendung (SPA)“,
-        Adresse = die Adresse aus Schritt 1 (genau so, wie die App sie
-        unter „OneDrive“ anzeigt, mit / am Ende).
-      → „Registrieren“
-   c. „API-Berechtigungen“ → „Berechtigung hinzufügen“ → „Microsoft Graph“
-      → „Delegierte Berechtigungen“ → Files.ReadWrite.AppFolder → hinzufügen.
-   d. Auf „Übersicht“ die „Anwendungs-ID (Client)“ kopieren
-      (Format: 1a2b3c4d-....-....-....-............).
+2a) GOOGLE DRIVE (empfohlen, geht mit jedem normalen Google-Konto)
+   a. https://console.cloud.google.com öffnen, mit dem Google-Konto anmelden.
+      Oben „Projekt auswählen“ → „Neues Projekt“, Name: Stockkarte → Erstellen.
+   b. Ins Suchfeld oben „Google Drive API“ eingeben → öffnen → „Aktivieren“.
+   c. Links „Google Auth Platform“ (heißt teils „OAuth-Zustimmungsbildschirm“)
+      → „Jetzt starten“:
+        App-Name: Stockkarte, Support-E-Mail: deine Adresse
+        Zielgruppe: „Extern“
+        Kontaktdaten: deine Adresse → zustimmen → „Erstellen“
+   d. „Zielgruppe“ → „Testnutzer“ → „Nutzer hinzufügen“ → deine eigene
+      Google-Adresse eintragen → Speichern.
+      (Die App bleibt im Testmodus – das ist gewollt, Google muss sie
+      dann nicht prüfen. Bis zu 100 Testnutzer sind möglich.)
+   e. „Clients“ → „Client erstellen“
+        Anwendungstyp: „Webanwendung“, Name: Stockkarte
+        „Autorisierte JavaScript-Quellen“ → „URI hinzufügen“:
+           nur der Anfang deiner Adresse, OHNE Pfad und OHNE / am Ende,
+           z. B. https://deinname.github.io
+           (die App zeigt die richtige Adresse im Abgleich-Fenster an)
+        „Autorisierte Weiterleitungs-URIs“: leer lassen → „Erstellen“
+   f. Die „Client-ID“ kopieren (endet auf .apps.googleusercontent.com).
+      Es kann ein paar Minuten dauern, bis sie wirkt.
 
-3) Auf jedem Gerät
-   App-Adresse öffnen → oben rechts „OneDrive“ antippen →
-   Anwendungs-ID einfügen → „Mit Microsoft anmelden“.
-   Tipp: Schick Claude die Anwendungs-ID, dann wird sie fest in die
-   App eingetragen und du musst sie auf keinem Gerät mehr eintippen.
+   Auf jedem Gerät: App öffnen → oben rechts „Abgleich“ antippen →
+   „Google Drive“ wählen → Client-ID einfügen → „Mit Google anmelden“.
+   Google zeigt beim ersten Mal „Google hat diese App nicht überprüft“:
+   „Weiter“ antippen und den Zugriff auf Google Drive erlauben (Häkchen).
 
-   Handy als App: Android (Chrome) Menü ⋮ → „App installieren“;
-   iPhone (Safari) Teilen → „Zum Home-Bildschirm“.
+   Google lässt die Anmeldung jeweils 1 Stunde gelten. Danach zeigt die App
+   oben „Anmelden“ – einmal antippen, kurz bestätigen, weiter geht's.
+   Einträge gehen dabei nie verloren; sie werden beim nächsten Abgleich
+   übertragen. Falls nichts passiert: Pop-ups für die Seite erlauben.
+
+2b) ONEDRIVE (nur mit privatem Microsoft-Konto, NICHT mit Schul-/Firmenkonto)
+   a. https://entra.microsoft.com → „App-Registrierungen“ → „Neue Registrierung“
+        Name: Stockkarte, Kontotypen: „Nur persönliche Microsoft-Konten“
+        Umleitungs-URI: Plattform „Single-Page-Anwendung (SPA)“, Adresse
+        genau wie im Abgleich-Fenster angezeigt (mit / am Ende) → Registrieren
+   b. „API-Berechtigungen“ → Microsoft Graph → Delegiert →
+      Files.ReadWrite.AppFolder
+   c. „Anwendungs-ID (Client)“ kopieren und in der App unter
+      „Abgleich“ → „OneDrive“ eintragen.
+
+Tipp: Schick Claude die Client-ID, dann wird sie fest in die App
+eingetragen und du musst sie auf keinem Gerät mehr eintippen.
+
+Handy als App: Android (Chrome) Menü ⋮ → „App installieren“;
+iPhone (Safari) Teilen → „Zum Home-Bildschirm“.
 
 
 WICHTIG
@@ -55,12 +80,13 @@ WICHTIG
     Weitere Geräte holen sie dann – deren eigene Einträge werden dazugemischt.
     Wenn du auf einem Gerät nur Beispieldaten hast: dort vorher
     „Beispiele entfernen“.
-  • „Sicherung einlesen“ ersetzt bei verbundenem OneDrive die Daten
+  • „Sicherung einlesen“ ersetzt bei verbundenem Abgleich die Daten
     auf ALLEN Geräten.
   • Datensicherung trotzdem ab und zu speichern (unten unter „Völker“).
-  • Die Anmeldung bei Microsoft hält ca. 24 Stunden bis einige Tage;
-    danach zeigt die App „Anmelden“ – einmal antippen genügt.
-  • Ohne OneDrive funktioniert alles weiter wie bisher, nur ohne Abgleich.
+  • Die Daten liegen in einem versteckten App-Ordner; in der normalen
+    Drive-Ansicht siehst du sie nicht. Die App sieht umgekehrt nur diesen
+    Ordner, nicht deine übrigen Dateien.
+  • Ohne Abgleich funktioniert alles weiter wie bisher.
 
 Von der claude.ai-Version umsteigen
   In der claude.ai-Stockkarte unten „Datensicherung speichern“,

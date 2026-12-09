@@ -257,7 +257,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;f
   <div class="wrap">
     <div class="brand">
       <h1><span class="hexlogo" aria-hidden="true"></span>Stockkarte</h1>
-      <div class="row" style="gap:14px"><div class="season" id="season"></div><label class="saisonsel">Saison <select id="saison" aria-label="Saison wählen"></select></label><button type="button" class="syncpill" id="syncpill" data-act="od-open">OneDrive</button></div>
+      <div class="row" style="gap:14px"><div class="season" id="season"></div><label class="saisonsel">Saison <select id="saison" aria-label="Saison wählen"></select></label><button type="button" class="syncpill" id="syncpill" data-act="od-open">Abgleich</button></div>
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="voelker" aria-selected="true">Völker</button>
@@ -1518,81 +1518,257 @@ async function clearEExamples(){ for(const u of state.einheiten.filter(x=>x.beis
 
 
 // =====================================================================
-// OneDrive-Abgleich (Microsoft Graph, App-Ordner „Apps/Stockkarte“)
+// Abgleich über OneDrive oder Google Drive (jeweils ein privater App-Ordner)
 // =====================================================================
-// Anwendungs-ID aus der Microsoft-Entra-Registrierung. Kann hier fest eingetragen oder in der App eingegeben werden.
+// IDs können hier fest eingetragen oder in der App eingegeben werden.
 const ONEDRIVE_CLIENT_ID = "";
+const GOOGLE_CLIENT_ID = "";
 const OD_SCOPES = ["Files.ReadWrite.AppFolder"];
 const OD_FILE = "stockkarte-daten.json";
 const GRAPH = "https://graph.microsoft.com/v1.0/me/drive/special/approot";
+const GD_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+const GD_API = "https://www.googleapis.com/drive/v3/files";
+const GD_UP = "https://www.googleapis.com/upload/drive/v3/files";
+const errText = e => [e?.errorCode, e?.errorMessage||e?.message||(typeof e==="string"?e:"")].filter(Boolean).join(" – ") || String(e);
+
+// ---------- Anbieter: OneDrive ----------
+const OD = {
+  key:"onedrive", name:"OneDrive", kurz:"OneDrive", ort:"im Ordner <strong>Apps/Stockkarte</strong>", msal:null,
+  clientId(){ return ONEDRIVE_CLIENT_ID || Sync.cfg().clientId || ""; },
+  async init(){
+    if(!this.clientId()) return;
+    if(!window.msal){ if(Sync.cfg().aktiv) Sync.set("offline","Microsoft-Anmeldedienst nicht erreichbar"); return; }
+    this.msal = new msal.PublicClientApplication({ auth:{ clientId:this.clientId(), authority:"https://login.microsoftonline.com/consumers", redirectUri:Sync.redirectUri() }, cache:{ cacheLocation:"localStorage" } });
+    await this.msal.initialize();
+    const r = await this.msal.handleRedirectPromise();
+    if(r && r.account){ this.msal.setActiveAccount(r.account); Sync.aktivieren("onedrive"); toast("Mit OneDrive verbunden"); }
+    else { const a=this.msal.getAllAccounts()[0]; if(a) this.msal.setActiveAccount(a); }
+  },
+  signedIn(){ return !!this.msal?.getActiveAccount(); },
+  account(){ return this.msal?.getActiveAccount()?.username || ""; },
+  async login(){
+    if(!this.msal){ try{ await this.init(); }catch(e){ Sync.set("fehler","Anmeldung fehlgeschlagen: "+errText(e)); return; } }
+    if(!this.msal){ toast("Microsoft-Anmeldung ist hier nicht möglich."); return; }
+    await this.msal.loginRedirect({ scopes:OD_SCOPES, prompt:"select_account" });
+  },
+  logout(){},
+  async token(){
+    const account=this.msal?.getActiveAccount(); if(!account) throw {code:"login"};
+    try{ return (await this.msal.acquireTokenSilent({scopes:OD_SCOPES, account})).accessToken; }
+    catch(e){ if(e instanceof msal.InteractionRequiredAuthError || /interaction_required|login_required|consent_required/.test(e.errorCode||"")) throw {code:"login"}; throw e; }
+  },
+  async g(path, opts={}){
+    const t = await this.token();
+    const r = await fetch(path.startsWith("http")?path:GRAPH+path, {...opts, headers:{...(opts.headers||{}), Authorization:"Bearer "+t}});
+    if(r.status===401) throw {code:"login"};
+    return r;
+  },
+  async readMain(){
+    const meta = await this.g(`:/${OD_FILE}`);
+    if(meta.status===404) return {remote:null, ver:null};
+    if(!meta.ok) throw new Error("OneDrive "+meta.status);
+    const m=await meta.json(); const dl=await fetch(m["@microsoft.graph.downloadUrl"]); if(!dl.ok) throw new Error("Download "+dl.status);
+    return {remote:await dl.json(), ver:m.eTag};
+  },
+  async writeMain(blob, etag){
+    if(blob.size < 3.5*1024*1024){
+      const h={"Content-Type":"application/json"}; if(etag) h["If-Match"]=etag;
+      const r = await this.g(`:/${OD_FILE}:/content`, {method:"PUT", headers:h, body:blob});
+      if(r.status===412) return "konflikt";
+      if(!r.ok) throw new Error("Hochladen "+r.status);
+      return "ok";
+    }
+    const sess = await this.g(`:/${OD_FILE}:/createUploadSession`, {method:"POST", headers:{"Content-Type":"application/json", ...(etag?{"If-Match":etag}:{})}, body:JSON.stringify({item:{"@microsoft.graph.conflictBehavior":"replace"}})});
+    if(sess.status===412) return "konflikt";
+    if(!sess.ok) throw new Error("Hochladen "+sess.status);
+    const {uploadUrl} = await sess.json(); const CH=320*1024*10;
+    for(let i=0;i<blob.size;i+=CH){
+      const part=blob.slice(i, Math.min(i+CH, blob.size));
+      const r=await fetch(uploadUrl,{method:"PUT", headers:{"Content-Range":`bytes ${i}-${i+part.size-1}/${blob.size}`}, body:part});
+      if(!r.ok && r.status!==202) throw new Error("Hochladen "+r.status);
+    }
+    return "ok";
+  },
+  async delFoto(id){ const r=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg`, {method:"DELETE"}); return r.ok || r.status===404; },
+  async putFoto(id,b){ const r=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg:/content`, {method:"PUT", headers:{"Content-Type":b.type||"image/jpeg"}, body:b}); return r.ok; },
+  async getFoto(id){ const m=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg`); if(!m.ok) return null; const j=await m.json(); const d=await fetch(j["@microsoft.graph.downloadUrl"]); return d.ok ? await d.blob() : null; }
+};
+
+// ---------- Anbieter: Google Drive (versteckter App-Datenordner) ----------
+const GD = {
+  key:"google", name:"Google Drive", kurz:"Drive", ort:"in einem versteckten App-Ordner deines <strong>Google Drive</strong>", tc:null, tcId:null, files:null, _p:null,
+  clientId(){ return GOOGLE_CLIENT_ID || Sync.cfg().gClientId || ""; },
+  tok(){ try{ return JSON.parse(localStorage.getItem("stockkarte-google-token")||"null"); }catch(e){ return null; } },
+  loadGis(){
+    if(window.google?.accounts?.oauth2) return Promise.resolve();
+    return this._p ||= new Promise((res,rej)=>{ const s=document.createElement("script"); s.src="https://accounts.google.com/gsi/client"; s.async=true;
+      s.onload=()=>res(); s.onerror=()=>{ this._p=null; s.remove(); rej(new Error("Google-Anmeldedienst nicht erreichbar")); }; document.head.appendChild(s); });
+  },
+  async init(){ if(this.clientId()) this.loadGis().catch(()=>{}); },
+  signedIn(){ return true; },
+  account(){ return Sync.cfg().gAccount || ""; },
+  // Muss direkt aus einem Tippen heraus aufgerufen werden, sonst blockiert der Browser das Anmeldefenster.
+  login(){
+    if(!window.google?.accounts?.oauth2){ Sync.set("login","Google-Anmeldedienst lädt …"); this.loadGis().then(()=>{ Sync.set("login","Bereit – bitte nochmal auf „Mit Google anmelden“ bzw. „Anmelden“ tippen."); }).catch(e=>Sync.set("fehler",e.message)); return; }
+    if(!this.tc || this.tcId!==this.clientId()){
+      this.tc = google.accounts.oauth2.initTokenClient({ client_id:this.clientId(), scope:GD_SCOPE, callback:r=>this.onToken(r), error_callback:e=>this.onErr(e) });
+      this.tcId = this.clientId();
+    }
+    const acc = this.account();
+    this.tc.requestAccessToken(acc ? {prompt:"", login_hint:acc} : {prompt:"consent"});
+  },
+  onErr(e){
+    const t = e?.type;
+    if(t==="popup_closed") Sync.set("login","Anmeldefenster wurde geschlossen.");
+    else if(t==="popup_failed_to_open") Sync.set("fehler","Das Anmeldefenster wurde blockiert. Bitte Pop-ups für diese Seite erlauben.");
+    else Sync.set("fehler","Google-Anmeldung fehlgeschlagen: "+(e?.message||t||e));
+  },
+  async onToken(r){
+    if(r.error){ Sync.set("fehler","Google-Anmeldung fehlgeschlagen: "+[r.error, r.error_description].filter(Boolean).join(" – ")); return; }
+    if(!google.accounts.oauth2.hasGrantedAllScopes(r, GD_SCOPE)){ Sync.set("fehler","Der Zugriff auf Google Drive wurde nicht erlaubt. Bitte erneut anmelden und das Häkchen für Google Drive setzen."); return; }
+    try{ localStorage.setItem("stockkarte-google-token", JSON.stringify({t:r.access_token, exp:Date.now()+(Number(r.expires_in||3600)-120)*1000})); }catch(e){}
+    const erst = !Sync.connected() || Sync.cfg().provider!=="google";
+    if(!this.account()){ try{ const a=await this.g("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)"); if(a.ok){ const j=await a.json(); const c=Sync.cfg(); c.gAccount=j.user?.emailAddress||""; Sync.setCfg(c); } }catch(e){} }
+    Sync.aktivieren("google");
+    if(erst) toast("Mit Google Drive verbunden");
+    if(modalCtx?.kind==="onedrive") odModal();
+    Sync.hook(); Sync.run();
+  },
+  logout(){
+    const t=this.tok(); try{ localStorage.removeItem("stockkarte-google-token"); }catch(e){}
+    if(t && window.google?.accounts?.oauth2) try{ google.accounts.oauth2.revoke(t.t, ()=>{}); }catch(e){}
+    const c=Sync.cfg(); delete c.gAccount; Sync.setCfg(c);
+  },
+  async token(){ const t=this.tok(); if(t && t.exp>Date.now()) return t.t; throw {code:"login"}; },
+  async g(url, opts={}){
+    const t = await this.token();
+    const r = await fetch(url, {...opts, headers:{...(opts.headers||{}), Authorization:"Bearer "+t}});
+    if(r.status===401){ try{ localStorage.removeItem("stockkarte-google-token"); }catch(e){} throw {code:"login"}; }
+    return r;
+  },
+  async list(){
+    const m=new Map(); let page="";
+    do{
+      const r=await this.g(`${GD_API}?spaces=appDataFolder&pageSize=1000&orderBy=createdTime&fields=nextPageToken,files(id,name,version)${page?"&pageToken="+encodeURIComponent(page):""}`);
+      if(!r.ok) throw new Error("Google Drive "+r.status+(r.status===403?" (ist die Google Drive API im Projekt aktiviert?)":""));
+      const j=await r.json(); for(const f of j.files||[]){ if(!m.has(f.name)) m.set(f.name,[]); m.get(f.name).push(f); } page=j.nextPageToken||"";
+    }while(page);
+    return m;
+  },
+  async up(id, name, blob){
+    const type = blob.type || "application/octet-stream";
+    const meta = id ? {} : {name, parents:["appDataFolder"]};
+    if(blob.size < 4.5*1024*1024){
+      const b = "stk"+Math.random().toString(36).slice(2);
+      const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${type}\r\n\r\n`, blob, `\r\n--${b}--`]);
+      const r = await this.g(id?`${GD_UP}/${id}?uploadType=multipart&fields=id,version`:`${GD_UP}?uploadType=multipart&fields=id,version`, {method:id?"PATCH":"POST", headers:{"Content-Type":`multipart/related; boundary=${b}`}, body});
+      if(!r.ok) throw new Error("Hochladen "+r.status);
+      return await r.json();
+    }
+    const s = await this.g(id?`${GD_UP}/${id}?uploadType=resumable`:`${GD_UP}?uploadType=resumable`, {method:id?"PATCH":"POST", headers:{"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":type}, body:JSON.stringify(meta)});
+    const loc = s.headers.get("Location"); if(!s.ok || !loc) throw new Error("Hochladen "+s.status);
+    const r = await fetch(loc, {method:"PUT", headers:{"Content-Type":type}, body:blob});
+    if(!r.ok) throw new Error("Hochladen "+r.status);
+    return await r.json();
+  },
+  async readMain(){
+    this.files = await this.list();
+    const arr = this.files.get(OD_FILE) || [];
+    if(!arr.length) return {remote:null, ver:null};
+    let remote=null;
+    for(const f of arr){ // falls zwei Geräte gleichzeitig angelegt haben: alles zusammenführen
+      const r=await this.g(`${GD_API}/${f.id}?alt=media`); if(!r.ok) throw new Error("Google Drive "+r.status);
+      const j=await r.json(); remote = remote ? Sync.merge(remote, {daten:j.daten||{}, geloescht:j.geloescht||{}}) : j;
+    }
+    return {remote, ver:arr[0].version};
+  },
+  async writeMain(blob, ver){
+    const arr = this.files?.get(OD_FILE) || [];
+    if(!arr.length){ const f=await this.up(null, OD_FILE, new Blob([blob],{type:"application/json"})); this.files?.set(OD_FILE,[{...f,name:OD_FILE}]); return "ok"; }
+    const m = await this.g(`${GD_API}/${arr[0].id}?fields=version`);
+    if(m.status===404) { this.files.delete(OD_FILE); return "konflikt"; }
+    if(!m.ok) throw new Error("Google Drive "+m.status);
+    if(String((await m.json()).version)!==String(ver)) return "konflikt";
+    await this.up(arr[0].id, OD_FILE, new Blob([blob],{type:"application/json"}));
+    for(const x of arr.slice(1)) await this.g(`${GD_API}/${x.id}`,{method:"DELETE"}).catch(()=>{});
+    this.files.set(OD_FILE,[arr[0]]);
+    return "ok";
+  },
+  fname(id){ return "foto-"+id+".jpg"; },
+  async delFoto(id){
+    for(const f of this.files?.get(this.fname(id))||[]){ const r=await this.g(`${GD_API}/${f.id}`,{method:"DELETE"}); if(!r.ok && r.status!==404) return false; }
+    this.files?.delete(this.fname(id)); return true;
+  },
+  async putFoto(id,b){
+    if(this.files?.get(this.fname(id))?.length) return true;
+    const f=await this.up(null, this.fname(id), b.type?b:new Blob([b],{type:"image/jpeg"})); this.files?.set(this.fname(id),[f]); return true;
+  },
+  async getFoto(id){
+    const f=this.files?.get(this.fname(id))?.[0]; if(!f) return null;
+    const r=await this.g(`${GD_API}/${f.id}?alt=media`); return r.ok ? await r.blob() : null;
+  }
+};
+
+// ---------- Abgleich (gemeinsam für beide Anbieter) ----------
 const Sync = {
-  msal:null, status:"aus", msg:"", last:null, timer:null, running:false, again:false,
+  status:"aus", msg:"", last:null, timer:null, running:false, again:false, hooked:false,
   tombs:{}, oben:new Set(), weg:new Set(),
   cfg(){ try{ return JSON.parse(localStorage.getItem("stockkarte-onedrive")||"{}"); }catch(e){ return {}; } },
   setCfg(c){ try{ localStorage.setItem("stockkarte-onedrive", JSON.stringify(c)); }catch(e){} },
-  clientId(){ return ONEDRIVE_CLIENT_ID || this.cfg().clientId || ""; },
+  get p(){ const c=this.cfg(); const k = c.provider || (ONEDRIVE_CLIENT_ID||c.clientId ? "onedrive" : "google"); return k==="onedrive" ? OD : GD; },
+  waehlen(k){ const c=this.cfg(); if(c.aktiv) return; c.provider=k; this.setCfg(c); this.msg=""; this.status="aus"; this.p.init().catch(()=>{}); this.pill(); },
+  aktivieren(k){ const c=this.cfg(); if(c.zuletzt!==k){ this.oben=new Set(); this.saveMeta(); } c.provider=k; c.zuletzt=k; c.aktiv=true; this.setCfg(c); },
   redirectUri(){ return location.origin + location.pathname.replace(/index\.html$/,""); },
-  connected(){ return !!(this.msal && this.msal.getActiveAccount() && this.cfg().aktiv); },
-  account(){ return this.msal?.getActiveAccount()?.username || ""; },
+  connected(){ return !!(this.cfg().aktiv && this.p.signedIn()); },
   tomb(coll,id){ (this.tombs[coll] ||= {})[id] = new Date().toISOString(); this.saveMeta(); },
   fotoWeg(id){ this.weg.add(id); this.oben.delete(id); this.saveMeta(); },
   saveMeta(){ if(!IDB.db) return; IDB.put("meta","sync",{tombs:this.tombs, oben:[...this.oben], weg:[...this.weg], last:this.last}).catch(()=>{}); },
   pill(){
     const el=$("#syncpill"); if(!el) return;
-    const map={aus:["","OneDrive"], busy:["busy","Abgleich …"], ok:["ok","OneDrive ✓"], offline:["warn","Offline"], login:["warn","Anmelden"], fehler:["bad","OneDrive Fehler"]};
+    const n = this.cfg().provider || this.p.clientId() ? this.p.kurz : "Abgleich";
+    const map={aus:["",n], busy:["busy","Abgleich …"], ok:["ok",n+" ✓"], offline:["warn","Offline"], login:["warn","Anmelden"], fehler:["bad",n+" Fehler"]};
     const [c,t]=map[this.status]||map.aus; el.className="syncpill "+c; el.textContent=t;
     el.title = this.status==="ok" && this.last ? "Zuletzt abgeglichen "+new Date(this.last).toLocaleString("de-AT") : (this.msg||"");
     if(modalCtx?.kind==="onedrive"){ const st=$("#od-status"); if(st) st.innerHTML=this.statusHtml(); }
   },
   set(status,msg=""){ this.status=status; this.msg=msg; this.pill(); },
   statusHtml(){
-    if(!this.clientId()) return "Noch nicht eingerichtet.";
-    if(!this.connected()) return this.status==="login" ? "Bitte anmelden." : "Nicht verbunden.";
+    const err = this.msg ? `<br><span style="color:${this.status==="fehler"?"var(--bad)":"var(--warn)"}">${esc(this.msg)}</span>` : "";
+    if(!this.p.clientId()) return "Noch nicht eingerichtet."+err;
+    if(!this.connected()) return (this.status==="login" ? "Bitte anmelden." : "Nicht verbunden.")+err;
     const t = this.last ? new Date(this.last).toLocaleString("de-AT") : "noch nie";
-    return `Verbunden als <strong>${esc(this.account())}</strong>. Zuletzt abgeglichen: ${esc(t)}.${this.msg?`<br><span style="color:var(--warn)">${esc(this.msg)}</span>`:""}`;
+    const a = this.p.account();
+    return `Verbunden mit ${esc(this.p.name)}${a?` als <strong>${esc(a)}</strong>`:""}. Zuletzt abgeglichen: ${esc(t)}.`+err;
   },
 
   async start(){
     if(IDB.db){ try{ const m=await IDB.get("meta","sync"); if(m){ this.tombs=m.tombs||{}; this.oben=new Set(m.oben||[]); this.weg=new Set(m.weg||[]); this.last=m.last||null; } }catch(e){} }
     this.pill();
-    if(!location.protocol.startsWith("http")){ return; }
-    if(!this.clientId() || !window.msal) { if(this.cfg().aktiv && !window.msal) this.set("offline","Anmeldedienst nicht erreichbar"); return; }
-    try{
-      this.msal = new msal.PublicClientApplication({ auth:{ clientId:this.clientId(), authority:"https://login.microsoftonline.com/consumers", redirectUri:this.redirectUri() }, cache:{ cacheLocation:"localStorage" } });
-      await this.msal.initialize();
-      const r = await this.msal.handleRedirectPromise();
-      if(r && r.account){ this.msal.setActiveAccount(r.account); const c=this.cfg(); c.aktiv=true; this.setCfg(c); toast("Mit OneDrive verbunden"); }
-      else { const a=this.msal.getAllAccounts()[0]; if(a) this.msal.setActiveAccount(a); }
-    }catch(e){ this.set("fehler","Anmeldung fehlgeschlagen: "+(e.errorMessage||e.message||e)); return; }
+    if(!location.protocol.startsWith("http")) return;
+    try{ await this.p.init(); }
+    catch(e){ const m="Anmeldung fehlgeschlagen: "+errText(e); this.set("fehler", m); toast(m.slice(0,160)); return; }
     if(!this.connected()) { this.pill(); return; }
+    this.hook();
+    this.run();
+  },
+  hook(){
+    if(this.hooked) return; this.hooked=true;
     window.addEventListener("online", ()=>this.schedule(500));
     document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") this.schedule(500); });
     setInterval(()=>{ if(document.visibilityState==="visible") this.schedule(0); }, 120000);
-    this.run();
   },
   schedule(ms=2500){ if(!this.connected()) return; clearTimeout(this.timer); this.timer=setTimeout(()=>this.run(), ms); },
-  async login(){
-    const id = this.clientId(); if(!id){ toast("Bitte zuerst die Anwendungs-ID eintragen."); return; }
-    if(!this.msal){ await this.start(); }
-    if(!this.msal){ toast("Anmeldung ist hier nicht möglich."); return; }
-    const c=this.cfg(); c.aktiv=true; this.setCfg(c);
-    await this.msal.loginRedirect({ scopes:OD_SCOPES, prompt:"select_account" });
+  login(){
+    const p=this.p;
+    if(!p.clientId()){ toast("Bitte zuerst die Client-ID eintragen."); return; }
+    if(p===GD){ GD.login(); return; }
+    const c=this.cfg(); c.aktiv=true; c.provider="onedrive"; this.setCfg(c);
+    OD.login().catch(e=>{ const c=this.cfg(); c.aktiv=false; this.setCfg(c); this.set("fehler","Anmeldung nicht möglich: "+errText(e)); });
   },
-  async logout(){
+  logout(){
+    const p=this.p; p.logout();
     const c=this.cfg(); c.aktiv=false; this.setCfg(c);
-    this.set("aus"); toast("OneDrive getrennt. Deine Daten bleiben auf diesem Gerät.");
-  },
-  async token(){
-    const account=this.msal?.getActiveAccount(); if(!account) throw {code:"login"};
-    try{ return (await this.msal.acquireTokenSilent({scopes:OD_SCOPES, account})).accessToken; }
-    catch(e){ if(e instanceof msal.InteractionRequiredAuthError || /interaction_required|login_required|consent_required/.test(e.errorCode||"")) throw {code:"login"}; throw e; }
-  },
-  async g(path, opts={}, raw=false){
-    const t = await this.token();
-    const r = await fetch(path.startsWith("http")?path:GRAPH+path, {...opts, headers:{...(opts.headers||{}), Authorization:"Bearer "+t}});
-    if(raw) return r;
-    if(r.status===401) throw {code:"login"};
-    return r;
+    this.set("aus"); toast(p.name+" getrennt. Deine Daten bleiben auf diesem Gerät.");
   },
 
   // ---- Zusammenführen: pro Datensatz gewinnt die neuere Änderung, Löschungen über Grabsteine ----
@@ -1614,14 +1790,12 @@ const Sync = {
   async run(force=false){
     if(!this.connected()) return;
     if(this.running){ this.again=true; return; }
+    const p=this.p;
     if(!navigator.onLine){ this.set("offline","Kein Netz. Änderungen werden später abgeglichen."); return; }
     this.running=true; this.set("busy");
     try{
       for(let versuch=0; versuch<3; versuch++){
-        const meta = await this.g(`:/${OD_FILE}`);
-        let remote=null, etag=null;
-        if(meta.ok){ const m=await meta.json(); etag=m.eTag; const dl=await fetch(m["@microsoft.graph.downloadUrl"]); if(!dl.ok) throw new Error("Download "+dl.status); remote=await dl.json(); }
-        else if(meta.status!==404) throw new Error("OneDrive "+meta.status);
+        const {remote, ver} = await p.readMain();
         const local = this.localDoc();
         const merged = force || !remote ? local : this.merge(local, {daten:remote.daten||{}, geloescht:remote.geloescht||{}});
         // lokal übernehmen (mit allem, was inzwischen hier geändert wurde)
@@ -1630,58 +1804,32 @@ const Sync = {
           for(const c of COLLS){ state[c]=now.daten[c]; await IDB.put("daten",c,state[c]); }
           this.tombs = now.geloescht; render();
         } else this.tombs = now.geloescht;
-        // hochladen, wenn OneDrive nicht schon diesen Stand hat
+        // hochladen, wenn die Cloud nicht schon diesen Stand hat
         if(!remote || force || this.sig(now)!==this.sig({daten:remote.daten||{}, geloescht:remote.geloescht||{}})){
           const body = JSON.stringify({app:"Stockkarte", version:2, geaendert:new Date().toISOString(), daten:now.daten, geloescht:now.geloescht});
-          const ok = await this.upload(body, force?null:etag);
+          const ok = await p.writeMain(new Blob([body],{type:"application/json"}), force?null:ver);
           if(ok==="konflikt"){ force=false; continue; }
         }
         break;
       }
-      await this.fotos();
+      await this.fotos(p);
       this.last = new Date().toISOString(); this.saveMeta(); this.set("ok");
     }catch(e){
-      if(e && e.code==="login") this.set("login","Die Anmeldung ist abgelaufen. Bitte neu anmelden.");
-      else if(!navigator.onLine || e instanceof TypeError) this.set("offline","Keine Verbindung zu OneDrive. Wird später abgeglichen.");
-      else this.set("fehler", String(e.message||e));
+      if(e && e.code==="login") this.set("login", p===GD ? "Die Google-Anmeldung gilt nur 1 Stunde. Tippe oben auf „Anmelden“, um weiter abzugleichen." : "Die Anmeldung ist abgelaufen. Bitte neu anmelden.");
+      else if(!navigator.onLine || e instanceof TypeError) this.set("offline","Keine Verbindung zu "+p.name+". Wird später abgeglichen.");
+      else this.set("fehler", "Abgleich fehlgeschlagen: "+errText(e));
     }finally{
       this.running=false;
       if(this.again){ this.again=false; this.schedule(1000); }
     }
   },
-  async upload(body, etag){
-    const blob = new Blob([body],{type:"application/json"});
-    if(blob.size < 3.5*1024*1024){
-      const h={"Content-Type":"application/json"}; if(etag) h["If-Match"]=etag;
-      const r = await this.g(`:/${OD_FILE}:/content`, {method:"PUT", headers:h, body:blob});
-      if(r.status===412) return "konflikt";
-      if(!r.ok) throw new Error("Hochladen "+r.status);
-      return "ok";
-    }
-    const sess = await this.g(`:/${OD_FILE}:/createUploadSession`, {method:"POST", headers:{"Content-Type":"application/json", ...(etag?{"If-Match":etag}:{})}, body:JSON.stringify({item:{"@microsoft.graph.conflictBehavior":"replace"}})});
-    if(sess.status===412) return "konflikt";
-    if(!sess.ok) throw new Error("Hochladen "+sess.status);
-    const {uploadUrl} = await sess.json(); const CH=320*1024*10;
-    for(let i=0;i<blob.size;i+=CH){
-      const part=blob.slice(i, Math.min(i+CH, blob.size));
-      const r=await fetch(uploadUrl,{method:"PUT", headers:{"Content-Range":`bytes ${i}-${i+part.size-1}/${blob.size}`}, body:part});
-      if(!r.ok && r.status!==202) throw new Error("Hochladen "+r.status);
-    }
-    return "ok";
-  },
-  async fotos(){
-    // gelöschte Fotos entfernen
-    for(const id of [...this.weg]){ const r=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg`, {method:"DELETE"}); if(r.ok || r.status===404){ this.weg.delete(id); } }
-    // neue Fotos hochladen
-    for(const id of fotoMap.keys()){ if(this.oben.has(id)) continue; const b=await IDB.get("fotos",id); if(!b) continue;
-      const r=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg:/content`, {method:"PUT", headers:{"Content-Type":b.type||"image/jpeg"}, body:b});
-      if(r.ok){ this.oben.add(id); } }
-    // fehlende Fotos holen
+  async fotos(p){
+    for(const id of [...this.weg]){ if(await p.delFoto(id)) this.weg.delete(id); }
+    for(const id of fotoMap.keys()){ if(this.oben.has(id)) continue; const b=await IDB.get("fotos",id); if(!b) continue; if(await p.putFoto(id,b)) this.oben.add(id); }
     const ref = new Set(); for(const e of state.eintraege) if(Array.isArray(e.fotos)) e.fotos.forEach(x=>ref.add(x));
     let neu=0;
     for(const id of ref){ if(fotoMap.has(id) || this.weg.has(id)) continue;
-      const m=await this.g(`:/fotos/${encodeURIComponent(id)}.jpg`); if(!m.ok) continue; const j=await m.json();
-      const d=await fetch(j["@microsoft.graph.downloadUrl"]); if(!d.ok) continue; const b=await d.blob();
+      const b=await p.getFoto(id); if(!b) continue;
       await IDB.put("fotos",id,b); fotoMap.set(id, URL.createObjectURL(b)); this.oben.add(id); neu++; }
     if(neu) render();
     this.saveMeta();
@@ -1691,29 +1839,49 @@ const Sync = {
 
 function odModal(){
   const http = location.protocol.startsWith("http");
-  openModal(`<div class="row"><h2>OneDrive-Abgleich</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
-    <p class="sub" style="margin:0">Deine Daten und Fotos werden in deinem OneDrive im Ordner <strong>Apps/Stockkarte</strong> gespeichert und auf allen Geräten abgeglichen, auf denen du hier angemeldet bist. Die App sieht nur diesen Ordner.</p>
+  const p = Sync.p, con = Sync.connected(), g = p===GD;
+  if(g) GD.loadGis().catch(()=>{});
+  const fest = g ? GOOGLE_CLIENT_ID : ONEDRIVE_CLIENT_ID;
+  openModal(`<div class="row"><h2>Abgleich zwischen deinen Geräten</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="seg" role="radiogroup" aria-label="Speicherort">
+      <label><input type="radio" name="prov" value="google" data-act="sync-prov" data-id="google" ${g?"checked":""} ${con?"disabled":""}>Google Drive</label>
+      <label><input type="radio" name="prov" value="onedrive" data-act="sync-prov" data-id="onedrive" ${!g?"checked":""} ${con?"disabled":""}>OneDrive (privates Microsoft-Konto)</label>
+    </div>
+    <p class="sub" style="margin:0">Deine Daten und Fotos werden ${p.ort} gespeichert und auf allen Geräten abgeglichen, auf denen du hier angemeldet bist. Die App sieht nur diesen Ordner, nicht deine übrigen Dateien.${g?" Google lässt die Anmeldung jeweils 1 Stunde gelten; danach tippst du oben kurz auf „Anmelden“.":""}</p>
     <div class="status" id="od-status">${Sync.statusHtml()}</div>
-    ${!http?`<div class="confirm"><span>Die App ist als Datei geöffnet. Für OneDrive muss sie über eine Internetadresse (https://…) laufen. Siehe ANLEITUNG.txt.</span></div>`:""}
+    ${!http?`<div class="confirm"><span>Die App ist als Datei geöffnet. Für den Abgleich muss sie über eine Internetadresse (https://…) laufen. Siehe ANLEITUNG.txt.</span></div>`:""}
     <div class="fields">
-      ${F("Anwendungs-ID (aus Microsoft Entra)", `<input id="f-odid" name="odid" value="${esc(Sync.clientId())}" placeholder="z. B. 1a2b3c4d-…" ${ONEDRIVE_CLIENT_ID?"readonly":""} autocomplete="off" spellcheck="false">`,"full")}
-      ${F("Umleitungs-URI für die Registrierung", `<div class="codebox">${esc(Sync.redirectUri())}</div><span class="hint">Genau diese Adresse in der Registrierung unter „Single-Page-Anwendung“ eintragen.</span>`,"full")}
+      ${g ? F("Client-ID (aus der Google Cloud Console)", `<input id="f-gid" name="gid" value="${esc(GD.clientId())}" placeholder="123456-abc….apps.googleusercontent.com" ${fest||con?"readonly":""} autocomplete="off" spellcheck="false">`,"full")
+          + F("Autorisierter JavaScript-Ursprung", `<div class="codebox">${esc(location.origin)}</div><span class="hint">Genau diese Adresse beim OAuth-Client eintragen – ohne / am Ende.</span>`,"full")
+        : F("Anwendungs-ID (aus Microsoft Entra)", `<input id="f-odid" name="odid" value="${esc(OD.clientId())}" placeholder="z. B. 1a2b3c4d-…" ${fest||con?"readonly":""} autocomplete="off" spellcheck="false">`,"full")
+          + F("Umleitungs-URI für die Registrierung", `<div class="codebox">${esc(Sync.redirectUri())}</div><span class="hint">Genau diese Adresse in der Registrierung unter „Single-Page-Anwendung“ eintragen.</span>`,"full")}
     </div>
     <div class="row">
-      ${Sync.connected() ? `<button class="btn danger" type="button" data-act="od-logout">Trennen</button><span class="spacer"></span>${Sync.status==="login"?`<button class="btn" type="button" data-act="od-login">Neu anmelden</button>`:""}<button class="btn primary" type="button" data-act="od-sync">Jetzt abgleichen</button>`
-        : `<span class="spacer"></span><button class="btn primary" type="button" data-act="od-login" ${http?"":"disabled"}>Mit Microsoft anmelden</button>`}
+      ${con ? `<button class="btn danger" type="button" data-act="od-logout">Trennen</button><span class="spacer"></span>${Sync.status==="login"||Sync.status==="fehler"?`<button class="btn" type="button" data-act="od-login">Neu anmelden</button>`:""}<button class="btn primary" type="button" data-act="od-sync">Jetzt abgleichen</button>`
+        : `<span class="spacer"></span><button class="btn primary" type="button" data-act="od-login" ${http?"":"disabled"}>Mit ${g?"Google":"Microsoft"} anmelden</button>`}
     </div>
-    <details><summary class="sub" style="cursor:pointer">So bekommst du die Anwendungs-ID (einmalig, ca. 10 Minuten)</summary>
+    ${g ? `<details><summary class="sub" style="cursor:pointer">So bekommst du die Client-ID (einmalig, ca. 10 Minuten)</summary>
       <ol class="steps" style="margin-top:8px">
-        <li>Auf <strong>entra.microsoft.com</strong> mit deinem Microsoft-Konto anmelden (dasselbe wie für OneDrive).</li>
-        <li><em>App-Registrierungen</em> → <em>Neue Registrierung</em>. Name: Stockkarte.</li>
+        <li>Auf <strong>console.cloud.google.com</strong> mit deinem Google-Konto anmelden und oben ein <em>neues Projekt</em> anlegen, Name: Stockkarte.</li>
+        <li>Im Suchfeld <strong>Google Drive API</strong> eingeben, öffnen und <em>Aktivieren</em>.</li>
+        <li>Links <em>Google Auth Platform</em> (bzw. <em>OAuth-Zustimmungsbildschirm</em>) → <em>Jetzt starten</em>: App-Name Stockkarte, deine E-Mail, Zielgruppe <strong>Extern</strong>, Kontakt-E-Mail → Erstellen.</li>
+        <li>Unter <em>Zielgruppe</em> → <em>Testnutzer</em> deine eigene Google-Adresse hinzufügen (und die aller weiteren Konten, die die App nutzen sollen).</li>
+        <li>Unter <em>Clients</em> → <em>Client erstellen</em>: Typ <strong>Webanwendung</strong>, bei <em>Autorisierte JavaScript-Quellen</em> die Adresse von oben eintragen. Weiterleitungs-URIs leer lassen. Erstellen.</li>
+        <li>Die <em>Client-ID</em> (endet auf .apps.googleusercontent.com) kopieren und hier eintragen.</li>
+        <li>Beim ersten Anmelden warnt Google „App wurde nicht überprüft“ – das ist bei eigenen Apps normal: <em>Weiter</em> tippen und den Zugriff auf Google Drive erlauben.</li>
+      </ol></details>`
+    : `<details><summary class="sub" style="cursor:pointer">So bekommst du die Anwendungs-ID (einmalig, ca. 10 Minuten)</summary>
+      <ol class="steps" style="margin-top:8px">
+        <li>Funktioniert nur mit einem <strong>privaten</strong> Microsoft-Konto, nicht mit einem Schul- oder Firmenkonto.</li>
+        <li>Auf <strong>entra.microsoft.com</strong> anmelden → <em>App-Registrierungen</em> → <em>Neue Registrierung</em>. Name: Stockkarte.</li>
         <li>Unterstützte Kontotypen: <em>Nur persönliche Microsoft-Konten</em>.</li>
         <li>Umleitungs-URI: Plattform <em>Single-Page-Anwendung (SPA)</em>, Adresse siehe oben. Registrieren.</li>
         <li>Unter <em>API-Berechtigungen</em> → <em>Berechtigung hinzufügen</em> → <em>Microsoft Graph</em> → <em>Delegiert</em> → <strong>Files.ReadWrite.AppFolder</strong>.</li>
         <li>Auf der Übersichtsseite die <em>Anwendungs-ID (Client)</em> kopieren und hier eintragen.</li>
-      </ol></details>`,
+      </ol></details>`}`,
   {kind:"onedrive", rec:{}});
 }
+
 
 // ---------- Datensicherung ----------
 async function backup(){
@@ -1734,7 +1902,7 @@ async function readBackup(file){
     const n = k => (obj.daten[k]||[]).length;
     openModal(`<div class="row"><h2>Sicherung einlesen</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
       <p style="margin:0">Sicherung vom <strong>${esc(fmtDate(String(obj.exportiert||"").slice(0,10)))}</strong>: ${n("voelker")} Völker, ${n("staende")} Stände, ${n("eintraege")} Einträge, ${n("serien")} Zuchtserien, ${n("koeniginnen")} Königinnen, ${n("einheiten")} Begattungseinheiten${obj.fotos?`, ${Object.keys(obj.fotos).length} Fotos`:""}.</p>
-      <div class="confirm"><span>Alle Daten auf diesem Gerät werden durch diese Sicherung ersetzt. Was du seit der Sicherung hier eingetragen hast, geht verloren${Sync.connected()?" – auch in OneDrive und damit auf allen verbundenen Geräten":""}. Sichere vorher, wenn du unsicher bist.</span></div>
+      <div class="confirm"><span>Alle Daten auf diesem Gerät werden durch diese Sicherung ersetzt. Was du seit der Sicherung hier eingetragen hast, geht verloren${Sync.connected()?" – auch in "+Sync.p.name+" und damit auf allen verbundenen Geräten":""}. Sichere vorher, wenn du unsicher bist.</span></div>
       <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn danger" type="submit">Daten ersetzen</button></div>`,
     {kind:"restore", rec:{}, obj});
   }catch(e){ toast("Diese Datei ist keine Stockkarte-Sicherung."); }
@@ -1812,8 +1980,16 @@ document.addEventListener("click", ev=>{
     case "filter": state.filter=id; render(); break;
     case "batch": newEntry(null,"behandlung",[]); break;
     case "saison-heute": state.saison=null; render(); break;
-    case "od-open": odModal(); break;
-    case "od-login": { const v=($("#f-odid")?.value||"").trim(); if(!ONEDRIVE_CLIENT_ID){ if(!/^[0-9a-f-]{36}$/i.test(v)){ toast("Die Anwendungs-ID hat das Format 1a2b3c4d-…, 36 Zeichen."); $("#f-odid")?.focus(); break; } const c=Sync.cfg(); if(c.clientId!==v){ c.clientId=v; Sync.setCfg(c); Sync.msal=null; } } Sync.login().catch(e=>toast("Anmeldung nicht möglich: "+(e.errorMessage||e.message||e))); break; }
+    case "od-open": if(Sync.status==="login" && Sync.p===GD && Sync.connected()) GD.login(); else odModal(); break;
+    case "sync-prov": Sync.waehlen(id); odModal(); break;
+    case "od-login": {
+      if(Sync.p===GD){ const v=($("#f-gid")?.value||"").trim();
+        if(!GOOGLE_CLIENT_ID){ if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)){ toast("Die Client-ID endet auf .apps.googleusercontent.com"); $("#f-gid")?.focus(); break; }
+          const c=Sync.cfg(); if(c.gClientId!==v){ c.gClientId=v; delete c.gAccount; Sync.setCfg(c); } }
+      } else { const v=($("#f-odid")?.value||"").trim();
+        if(!ONEDRIVE_CLIENT_ID){ if(!/^[0-9a-f-]{36}$/i.test(v)){ toast("Die Anwendungs-ID hat das Format 1a2b3c4d-…, 36 Zeichen."); $("#f-odid")?.focus(); break; }
+          const c=Sync.cfg(); if(c.clientId!==v){ c.clientId=v; Sync.setCfg(c); OD.msal=null; } } }
+      Sync.login(); break; }
     case "od-logout": Sync.logout(); closeModal(); break;
     case "od-sync": Sync.run(); break;
     case "alle-jahre": state.alleJahre=!state.alleJahre; render(); break;
@@ -1968,7 +2144,7 @@ document.addEventListener("submit", ev=>{
     closeModal(false); busy(async()=>{ await saveQueen(body, rec); toast(rec.id?"Königin gespeichert":"Königin eingetragen"); });
   } else if(kind==="restore"){
     const obj = modalCtx.obj; closeModal(false);
-    busy(async()=>{ await store.replaceAll(obj.daten, obj.fotos); state.esel.clear(); state.vsel.clear(); await Sync.afterRestore(); toast(Sync.connected()?"Sicherung eingelesen, auch in OneDrive ersetzt":"Sicherung eingelesen"); });
+    busy(async()=>{ await store.replaceAll(obj.daten, obj.fotos); state.esel.clear(); state.vsel.clear(); await Sync.afterRestore(); toast(Sync.connected()?"Sicherung eingelesen, auch in "+Sync.p.name+" ersetzt":"Sicherung eingelesen"); });
   } else if(kind==="ebulk"){
     const n=Math.min(200, parseInt(d.anzahl||"0",10)||0); if(!n){ toast("Bitte die Anzahl eingeben."); return; }
     const start=parseInt(d.start||"1",10)||1, pre=d.praefix||"";
