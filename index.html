@@ -250,6 +250,15 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;f
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;font-size:.88rem;z-index:30}
 .fab{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 6px 20px #0003;border-radius:99px;padding:12px 18px}
 @media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}}
+.posrow,.poshead{display:grid;grid-template-columns:1.3fr 2fr .7fr .6fr .9fr auto;gap:6px;align-items:center;margin-bottom:6px}
+.ustan .posrow,.ustan .poshead{grid-template-columns:1.3fr 2fr .7fr .6fr .9fr .6fr auto}
+.poshead{font-size:.7rem;color:var(--muted);font-weight:600;margin:0}
+.posrow input,.posrow select{padding:7px 8px;font-size:.88rem;min-width:0}
+.posrow .btn{padding:4px 8px}
+@media (max-width:560px){.posrow,.ustan .posrow{grid-template-columns:repeat(4,1fr) auto;padding-bottom:8px;border-bottom:1px solid var(--line)}.posrow .p-art,.posrow .p-text{grid-column:1/-1}.poshead{display:none}}
+.flist{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.fitem{display:flex;align-items:center;gap:8px;font-size:.88rem}.fitem img{width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}.fitem a{color:var(--ink);overflow-wrap:anywhere}
+table.zb td a{color:var(--ink)}
+.vkmode nav.tabs,.vkmode #season,.vkmode .saisonsel{display:none}
 </style>
 </head>
 <body>
@@ -269,6 +278,9 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;f
       <button role="tab" data-tab="chronik" aria-selected="false">Chronik</button>
       <button role="tab" data-tab="bestandsbuch" aria-selected="false">Bestandsbuch</button>
       <button role="tab" data-tab="ernte" aria-selected="false">Ernte</button>
+      <button role="tab" data-tab="kassa" aria-selected="false">Kassabuch</button>
+      <button role="tab" data-tab="lager" aria-selected="false">Lager</button>
+      <button role="tab" data-tab="verkauf" aria-selected="false">Verkauf</button>
     </nav>
   </div>
 </header>
@@ -319,8 +331,8 @@ let toastT;
 function toast(msg){ let t=$(".toast"); if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t);} t.textContent=msg; clearTimeout(toastT); toastT=setTimeout(()=>t.remove(),2600); }
 
 // ---------- Speicher ----------
-const COLLS = ["staende","voelker","eintraege","serien","einstellungen","koeniginnen","einheiten"];
-const state = { staende:[], voelker:[], eintraege:[], serien:[], einstellungen:[], koeniginnen:[], einheiten:[], saison:null, alleJahre:false, esel:new Set(), eStatus:"alle", eOrt:"alle", zshow:"aktiv", zbStatus:"alle", zbJahr:"alle", zbQ:"", tab:"voelker", volkId:null, filter:"alle", stand:"alle", vstand:"alle", vsel:new Set(), loaded:false, mode:"pending", note:"" };
+const COLLS = ["staende","voelker","eintraege","serien","einstellungen","koeniginnen","einheiten","buchungen","ablage","artikel","lagerbew","kunden","verkaeufe"];
+const state = { staende:[], voelker:[], eintraege:[], serien:[], einstellungen:[], koeniginnen:[], einheiten:[], buchungen:[], ablage:[], artikel:[], lagerbew:[], kunden:[], verkaeufe:[], saison:null, alleJahre:false, esel:new Set(), eStatus:"alle", eOrt:"alle", zshow:"aktiv", zbStatus:"alle", zbJahr:"alle", zbQ:"", tab:"voelker", volkId:null, filter:"alle", stand:"alle", vstand:"alle", vsel:new Set(), loaded:false, mode:"pending", note:"" };
 // ---------- Speicher im Browser (IndexedDB) ----------
 const IDB = {
   db:null,
@@ -366,6 +378,7 @@ const store = {
     }
     state.loaded = true; render();
     nfcAufruf();
+    VKA.start();
     Sync.start();
   },
   async persist(coll){ if(!IDB.db) return; try{ await IDB.put("daten", coll, state[coll]); }catch(e){ toast("Speichern im Browser fehlgeschlagen. Ist der Speicher voll?"); throw e; } },
@@ -374,7 +387,9 @@ const store = {
     const body = {...obj}; delete body.id; body.geaendert = new Date().toISOString();
     const arr = state[coll]; const i = arr.findIndex(x=>x.id===id); const rec={id,...body};
     if(i>=0) arr[i]=rec; else arr.push(rec);
-    await this.persist(coll); render(); Sync.schedule(); return id;
+    await this.persist(coll); render(); Sync.schedule();
+    if(coll==="verkaeufe" && rec.verkaeuferId) VKA.queue(rec);
+    return id;
   },
   async remove(coll, id){ state[coll] = state[coll].filter(x=>x.id!==id); Sync.tomb(coll,id); await this.persist(coll); render(); Sync.schedule(); },
   async replaceAll(daten, fotos){
@@ -427,6 +442,7 @@ function saisonJahre(){
   const j=new Set([year]);
   for(const e of state.eintraege) if(e.datum) j.add(e.datum.slice(0,4));
   for(const x of state.serien) if(x.umlarvtag) j.add(x.umlarvtag.slice(0,4));
+  for(const x of [...state.buchungen, ...state.verkaeufe, ...state.ablage]) if(x.datum) j.add(String(x.datum).slice(0,4));
   return [...j].filter(x=>/^\d{4}$/.test(x)).sort().reverse();
 }
 
@@ -467,9 +483,10 @@ function dueText(n){
 
 // ---------- Rendern ----------
 function render(){
+  if(VK){ vkRender(); return; }
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(state.volkId ? b.dataset.tab==="voelker" : b.dataset.tab===state.tab)));
   renderSeason();
-  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : "+ Eintrag";
+  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
   const v = $("#view");
   if(!state.loaded){ v.innerHTML = `<div class="status">Stockkarten werden geladen …</div>`; return; }
   let html = state.note ? `<div class="status ${state.mode!=="db"?"warn":""}">${esc(state.note)}</div>` : "";
@@ -477,7 +494,7 @@ function render(){
     html += `<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${state.lastBackup?`Letzte Datensicherung vor ${daysSince(state.lastBackup)} Tagen.`:"Noch keine Datensicherung."} Deine Daten liegen nur in diesem Browser.</span><button class="btn" data-act="backup">Jetzt sichern</button></div>`;
   if(SZ()!==year) html += `<div class="status past"><span>Du siehst die Saison <strong>${esc(SZ())}</strong>. Völker, Stände, Zuchtbuch und Einheiten sind dieselben, Einträge und Serien zeigen dieses Jahr.</span><button class="btn" data-act="saison-heute">Zur Saison ${year}</button></div>`;
   if(state.volkId && state.voelker.some(x=>x.id===state.volkId)) html += viewDetail(state.volkId);
-  else { state.volkId=null; html += ({voelker:viewVoelker,varroa:viewVarroa,zucht:viewZucht,zuchtbuch:viewZuchtbuch,begattung:viewEinheiten,chronik:viewChronik,bestandsbuch:viewBestand,ernte:viewErnte})[state.tab](); }
+  else { state.volkId=null; html += ({voelker:viewVoelker,varroa:viewVarroa,zucht:viewZucht,zuchtbuch:viewZuchtbuch,begattung:viewEinheiten,chronik:viewChronik,bestandsbuch:viewBestand,ernte:viewErnte,kassa:viewKassa,lager:viewLager,verkauf:viewVerkauf})[state.tab](); }
   v.innerHTML = html;
   const tb = v.querySelector(".tlbox[data-x]"); if(tb) tb.scrollLeft = +tb.dataset.x;
 }
@@ -510,7 +527,8 @@ function volkCard(v){
 function viewVoelker(){
   const S = sortedStaende();
   const hasV = state.voelker.length>0;
-  let h = `<div class="row"><h2>Bienenstände</h2><span class="spacer"></span>
+  let h = (!hasV && !S.length) ? `<div class="status" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Du verkaufst für eine Imkerei und hast einen Link bekommen? Hier einfügen:</span><input id="vk-paste" placeholder="https://…#vk=…" style="max-width:320px"><button class="btn" data-act="vk-link-paste">Als Verkäufer starten</button></div>` : "";
+  h += `<div class="row"><h2>Bienenstände</h2><span class="spacer"></span>
     ${state.voelker.some(v=>v.beispiel)||state.staende.some(s=>s.beispiel)?`<button class="btn ghost" data-act="clear-examples">Beispiele entfernen</button>`:""}
     ${hasV&&S.length?`<button class="btn" data-act="umzug">Umziehen / Wandern</button>`:""}
     ${state.voelker.length>1?`<button class="btn" data-act="batch">Mehrere behandeln / füttern</button>`:""}
@@ -1832,6 +1850,7 @@ const Sync = {
     for(const id of [...this.weg]){ if(await p.delFoto(id)) this.weg.delete(id); }
     for(const id of fotoMap.keys()){ if(this.oben.has(id)) continue; const b=await IDB.get("fotos",id); if(!b) continue; if(await p.putFoto(id,b)) this.oben.add(id); }
     const ref = new Set(); for(const e of state.eintraege) if(Array.isArray(e.fotos)) e.fotos.forEach(x=>ref.add(x));
+    for(const b of [...state.buchungen, ...state.ablage]) for(const f of b.dateien||[]) ref.add(f.id);
     let neu=0;
     for(const id of ref){ if(fotoMap.has(id) || this.weg.has(id)) continue;
       const b=await p.getFoto(id); if(!b) continue;
@@ -2059,6 +2078,912 @@ async function clearExamples(){
   state.stand="alle"; toast("Beispiele entfernt");
 }
 
+// ---------- Betrieb: Kassabuch, Belegablage, Lager, Verkauf ----------
+const EIN_KAT = ["Honigverkauf","Königinnen","Völker / Ableger","Wachs / Pollen / Propolis","Bestäubung","Förderung","Privateinlage","Sonstiges"];
+const AUS_KAT = ["Gläser & Etiketten","Futter","Varroabehandlung","Beuten & Rähmchen","Zuchtmaterial","Werkzeug & Geräte","Fahrtkosten / Wanderung","Beiträge & Versicherung","Bankspesen","Privatentnahme","Sonstiges"];
+const ABL_ART = ["Rechnung","Lieferschein","Angebot","Vertrag / Versicherung","Förderantrag","Sonstiges"];
+const EINHEITEN = ["Stk","Glas","kg","Wabe","Paket"];
+const KLEIN_TEXT = "Umsatzsteuerfrei aufgrund der Kleinunternehmerregelung gem. § 6 Abs. 1 Z 27 UStG.";
+const fmtEin = v => { const n=num(v); return n==null ? "" : n.toFixed(2).replace(".",","); };
+const eur = n => (n==null||!isFinite(n)) ? "–" : n.toLocaleString("de-AT",{style:"currency",currency:"EUR"});
+const r2 = n => Math.round((n+Number.EPSILON)*100)/100;
+const firma = () => state.einstellungen.find(x=>x.id==="firma") || {};
+const ustAn = () => firma().ust==="mit";
+const kundeById = id => state.kunden.find(k=>k.id===id);
+const artikelById = id => state.artikel.find(a=>a.id===id);
+const docById = id => state.verkaeufe.find(d=>d.id===id);
+const DOC_NAME = {rechnung:"Rechnung", lieferschein:"Lieferschein"};
+
+// --- Kassabuch ---
+const bJahr = () => state.buchungen.filter(b=>String(b.datum||"").startsWith(SZ()));
+const sortB = arr => arr.slice().sort((a,b)=>(a.datum||"").localeCompare(b.datum||"") || (a.nr||0)-(b.nr||0));
+function nextBNr(datum){ const y=String(datum||todayISO()).slice(0,4); return 1+Math.max(0,...state.buchungen.filter(b=>String(b.datum||"").startsWith(y)).map(b=>+b.nr||0)); }
+const bNr = b => b.nr ? `${String(b.datum).slice(0,4)}-${String(b.nr).padStart(3,"0")}` : "–";
+function kassaAnfang(y){ return num(firma().kassaAnfang?.[y]) || 0; }
+function kassaSummen(){
+  const list = sortB(bJahr()); let ein=0, aus=0, kassa=kassaAnfang(SZ()); const lauf = new Map();
+  for(const b of list){ const v=num(b.betrag)||0; if(b.art==="einnahme") ein+=v; else aus+=v;
+    if(b.zahlung==="bar"){ kassa += b.art==="einnahme"?v:-v; } lauf.set(b.id, kassa); }
+  return {list, ein, aus, kassa, lauf};
+}
+function viewKassa(){
+  const sub = state.kSub || "buchungen";
+  const head = `<div class="row"><h2>Kassabuch ${SZ()}</h2><span class="spacer"></span>
+    <div class="filters">${[["buchungen","Buchungen"],["ablage","Belegablage"]].map(([k,l])=>`<button data-act="k-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div></div>`;
+  if(sub==="ablage") return head + viewAblage();
+  const {list, ein, aus, kassa, lauf} = kassaSummen();
+  const f = state.kFilter || "alle";
+  const shown = list.filter(b => f==="alle" || (f==="ein"&&b.art==="einnahme") || (f==="aus"&&b.art==="ausgabe") || (f==="bar"&&b.zahlung==="bar") || (f==="bank"&&b.zahlung!=="bar") || (f==="ohne"&&!(b.dateien||[]).length&&!b.rechnungId)).reverse();
+  const ohne = list.filter(b=>b.art==="ausgabe" && !(b.dateien||[]).length).length;
+  return head + `<div class="season"><span><b>${eur(ein)}</b>Einnahmen</span><span><b>${eur(aus)}</b>Ausgaben</span><span><b style="color:${ein-aus<0?"var(--bad)":"var(--ink)"}">${eur(ein-aus)}</b>Ergebnis</span><span><b>${eur(kassa)}</b>Kassastand (bar)</span></div>
+  <div class="row"><div class="filters">${[["alle","Alle"],["ein","Einnahmen"],["aus","Ausgaben"],["bar","Bar"],["bank","Bank"],["ohne","ohne Beleg"]].map(([k,l])=>`<button data-act="k-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span>
+    <button class="btn" data-act="k-anfang">Anfangsbestand ${eur(kassaAnfang(SZ()))}</button><button class="btn" data-act="k-csv" ${list.length?"":"disabled"}>Als CSV speichern</button><button class="btn primary" data-act="k-new">+ Buchung</button></div>
+  ${ohne?`<div class="status warn">${ohne===1?"1 Ausgabe hat":ohne+" Ausgaben haben"} noch keinen Beleg. Tippe die Zeile an und füge ein Foto oder PDF der Rechnung hinzu.</div>`:""}
+  ${shown.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Nr</th><th>Datum</th><th>Text</th><th>Zahlung</th><th class="num">Einnahme</th><th class="num">Ausgabe</th><th class="num">Kassa</th><th>Beleg</th></tr></thead><tbody>
+  ${shown.map(b=>`<tr data-act="k-edit" data-id="${esc(b.id)}" tabindex="0"><td class="num">${bNr(b)}</td><td>${fmtDate(b.datum)}</td><td>${esc(b.text||b.kategorie||"")}${b.text&&b.kategorie?`<div class="sub">${esc(b.kategorie)}</div>`:""}</td><td>${b.zahlung==="bar"?"bar":"Bank"}</td><td class="num">${b.art==="einnahme"?eur(num(b.betrag)):""}</td><td class="num">${b.art==="ausgabe"?eur(num(b.betrag)):""}</td><td class="num">${b.zahlung==="bar"?eur(lauf.get(b.id)):""}</td><td>${(b.dateien||[]).length?`📎 ${(b.dateien||[]).length}`:b.rechnungId?`<span class="chip mut">${esc(docById(b.rechnungId)?.nr||"Rechnung")}</span>`:b.art==="ausgabe"?`<span class="chip warn">fehlt</span>`:""}</td></tr>`).join("")}
+  </tbody></table></div>`:`<div class="empty"><p>${list.length?"Keine Buchungen für diesen Filter.":`Noch keine Buchungen in ${SZ()}. Trage jede Einnahme und Ausgabe ein und hänge die Rechnung als Foto oder PDF an. Bezahlte Rechnungen aus „Verkauf“ landen automatisch hier.`}</p>${list.length?"":`<button class="btn primary" data-act="k-new">+ Erste Buchung</button>`}</div>`}`;
+}
+function viewAblage(){
+  const q = (state.aQ||"").toLowerCase();
+  const items = [];
+  for(const b of bJahr()) for(const f of b.dateien||[]) items.push({f, datum:b.datum, titel:b.text||b.kategorie||"", art:b.art==="einnahme"?"Einnahme":"Ausgabe", betrag:num(b.betrag), act:"k-edit", id:b.id});
+  for(const a of state.ablage.filter(a=>String(a.datum||"").startsWith(SZ()))){ if(!(a.dateien||[]).length) items.push({f:null, datum:a.datum, titel:a.titel, art:a.art, act:"a-edit", id:a.id}); for(const f of a.dateien||[]) items.push({f, datum:a.datum, titel:[a.titel,a.lieferant].filter(Boolean).join(" · "), art:a.art||"Dokument", act:"a-edit", id:a.id}); }
+  const shown = items.filter(i=>!q || [i.titel,i.art,i.f?.name].join(" ").toLowerCase().includes(q)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  return `<p class="sub" style="margin:0;max-width:70ch">Alle Belege des Jahres: die an Buchungen hängen und Dokumente ohne Zahlung, z. B. Lieferscheine von Lieferanten, Verträge oder Förderanträge.</p>
+  <div class="row"><input id="aq" type="search" placeholder="Suchen …" value="${esc(state.aQ||"")}" style="max-width:260px"><span class="spacer"></span><button class="btn primary" data-act="a-new">+ Dokument ablegen</button></div>
+  ${shown.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Datum</th><th>Art</th><th>Bezeichnung</th><th>Datei</th><th class="num">Betrag</th></tr></thead><tbody>
+  ${shown.map(i=>`<tr data-act="${i.act}" data-id="${esc(i.id)}" tabindex="0"><td>${fmtDate(i.datum)}</td><td>${esc(i.art)}</td><td>${esc(i.titel)}</td><td>${i.f?`<a href="${fotoUrl(i.f.id)}" target="_blank" rel="noopener" data-act="file-open" data-id="${esc(i.f.id)}">${i.f.typ==="application/pdf"?"📄":"🖼"} ${esc(i.f.name||"Beleg")}</a>`:`<span class="chip mut">keine Datei</span>`}</td><td class="num">${i.betrag!=null?eur(i.betrag):""}</td></tr>`).join("")}
+  </tbody></table></div>`:`<div class="empty"><p>${items.length?"Nichts gefunden.":`Noch keine Belege in ${SZ()}.`}</p></div>`}`;
+}
+
+// --- Dateien (Belege) im Formular ---
+function fileField(){
+  const c=modalCtx; if(!c) return "";
+  if(!store.assets) return `<span class="hint">In diesem Browser können keine Dateien gespeichert werden.</span>`;
+  return `<div class="flist">${c.dateien.map(f=>`<div class="fitem">${f.typ==="application/pdf"?"📄":`<img src="${fotoUrl(f.id)}" alt="">`}<a href="${fotoUrl(f.id)}" target="_blank" rel="noopener" data-act="file-open" data-id="${esc(f.id)}">${esc(f.name||"Beleg")}</a><button type="button" class="btn ghost" data-act="file-remove" data-id="${esc(f.id)}" aria-label="Datei entfernen">✕</button></div>`).join("")}
+    ${Array.from({length:c.uploading},()=>`<div class="fitem sub">lädt …</div>`).join("")}</div>
+    <div class="row"><label class="btn">📷 Foto aufnehmen<input type="file" class="f-beleg" accept="image/*" capture="environment" hidden></label><label class="btn">+ Datei (Foto / PDF)<input type="file" class="f-beleg" accept="image/*,application/pdf" multiple hidden></label></div>`;
+}
+function refreshFiles(){ const s=$("#file-slot"); if(s) s.innerHTML=fileField(); }
+async function shrinkBeleg(file){
+  try{ const bmp=await createImageBitmap(file); const s=Math.min(1,2200/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas"); c.width=Math.round(bmp.width*s); c.height=Math.round(bmp.height*s);
+    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height); bmp.close&&bmp.close();
+    return (await new Promise(r=>c.toBlob(r,"image/jpeg",0.85))) || file; }catch(e){ return file; }
+}
+async function addFiles(files){
+  const ctx=modalCtx; if(!ctx||!store.assets) return;
+  for(const file of files){
+    const pdf = file.type==="application/pdf" || /\.pdf$/i.test(file.name);
+    if(!pdf && !file.type.startsWith("image/")){ toast("Nur Fotos und PDF-Dateien."); continue; }
+    if(pdf && file.size>15e6){ toast("Das PDF ist größer als 15 MB."); continue; }
+    ctx.uploading++; refreshFiles();
+    try{
+      const blob = pdf ? new Blob([file],{type:"application/pdf"}) : await shrinkBeleg(file);
+      const r = await store.assets.upload(blob);
+      const name = (file.name && !/^image\.\w+$/i.test(file.name)) ? file.name : `Beleg ${fmtDate(todayISO())}.jpg`;
+      if(modalCtx===ctx){ ctx.dateien.push({id:r.id, typ:pdf?"application/pdf":"image/jpeg", name}); ctx.newUploads.push(r.id); } else dropFotos([r.id]);
+    }catch(e){ toast("Datei konnte nicht gespeichert werden."); }
+    finally{ ctx.uploading--; if(modalCtx===ctx) refreshFiles(); }
+  }
+}
+const fileCtx = rec => ({dateien:[...(rec.dateien||[])], newUploads:[], uploading:0});
+const removedFiles = (rec, ctx) => (rec.dateien||[]).map(f=>f.id).filter(id=>!ctx.dateien.some(f=>f.id===id));
+
+function buchungModal(b, keep){
+  const isNew=!b.id; const art=b.art||"ausgabe"; const kats = art==="einnahme"?EIN_KAT:AUS_KAT;
+  const doc = b.rechnungId ? docById(b.rechnungId) : null;
+  openModal(`<div class="row"><h2>${isNew?"Buchung erfassen":"Buchung "+bNr(b)}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Art",seg("art",[["ausgabe","Ausgabe"],["einnahme","Einnahme"]],art),"full")}
+      ${F("Datum",`<input type="date" name="datum" id="f-datum" value="${esc(b.datum||todayISO())}" required>`)}
+      ${F("Betrag (brutto, €)",inp("betrag",b.betrag!=null&&b.betrag!==""?fmtEin(b.betrag):"",'inputmode="decimal" placeholder="0,00" required'))}
+      ${F("Kategorie",`<select name="kategorie" id="f-kategorie">${opts(kats.includes(b.kategorie)||!b.kategorie?kats:[...kats,b.kategorie], b.kategorie||kats[0], false)}</select>`)}
+      ${F("Zahlung",seg("zahlung",[["bar","bar"],["bank","Bank / Karte"]],b.zahlung||"bar"))}
+      ${F("Text",inp("text",b.text,'placeholder="z. B. 200 Gläser 500 g, Imkereibedarf Huber"'),"full")}
+      ${ustAn()?F("USt-Satz",`<select name="ust">${opts(["0","10","13","20"],String(b.ust??(art==="einnahme"?"10":"20")),false)}</select>`):""}
+      ${doc?F("Gehört zu",`<button type="button" class="btn" data-act="v-open" data-id="${esc(doc.id)}">${esc(DOC_NAME[doc.typ]+" "+doc.nr)}</button>`,"full"):""}
+      ${F("Beleg (Rechnung, Kassabon, Kontoauszug)",`<div id="file-slot">${""}</div>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="k-ask-del">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"buchung", rec:b, ...(keep||fileCtx(b))});
+  refreshFiles();
+}
+function ablageModal(a){
+  const isNew=!a.id;
+  openModal(`<div class="row"><h2>${isNew?"Dokument ablegen":"Dokument"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Datum",`<input type="date" name="datum" value="${esc(a.datum||todayISO())}">`)}
+      ${F("Art",`<select name="art">${opts(ABL_ART,a.art||"Lieferschein",false)}</select>`)}
+      ${F("Bezeichnung",inp("titel",a.titel,'placeholder="z. B. Lieferung Gläser"'))}
+      ${F("Von / an",inp("lieferant",a.lieferant,'placeholder="z. B. Imkereibedarf Huber"'))}
+      ${F("Notiz",`<textarea name="notiz">${esc(a.notiz||"")}</textarea>`,"full")}
+      ${F("Dateien",`<div id="file-slot"></div>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="k-ask-del">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"ablage", rec:a, ...fileCtx(a)});
+  refreshFiles();
+}
+function anfangModal(){
+  openModal(`<div class="row"><h2>Kassa-Anfangsbestand ${SZ()}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Bargeld in der Kassa am 1. Jänner ${SZ()}. Daraus rechnet die App den laufenden Kassastand.</p>
+    <div class="fields">${F("Anfangsbestand (€)",inp("anfang",String(kassaAnfang(SZ())).replace(".",","),'inputmode="decimal"'))}</div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"kanfang", rec:{}});
+}
+
+// --- Lager ---
+const lagertLager = d => !d.storniert && (d.typ==="lieferschein" || !(d.lsIds||[]).length);
+function bestand(aid){
+  let s=0;
+  for(const m of state.lagerbew) if(m.artikelId===aid) s+=num(m.menge)||0;
+  for(const d of state.verkaeufe) if(lagertLager(d)) for(const p of d.positionen||[]) if(p.artikelId===aid) s-=num(p.menge)||0;
+  return r2(s);
+}
+function bewegungen(aid){
+  const out = state.lagerbew.filter(m=>m.artikelId===aid).map(m=>({datum:m.datum, menge:num(m.menge)||0, text:m.text||({zugang:"Zugang",abgang:"Abgang",inventur:"Inventur"})[m.art]||"", id:m.id}));
+  for(const d of state.verkaeufe) if(lagertLager(d)) for(const p of d.positionen||[]) if(p.artikelId===aid) out.push({datum:d.datum, menge:-(num(p.menge)||0), text:`${DOC_NAME[d.typ]} ${d.nr} · ${d.kunde?.name||""}`, doc:d.id});
+  return out.sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+}
+const sortArtikel = () => state.artikel.slice().sort((a,b)=>(a.aus===true)-(b.aus===true) || (a.nr||a.name||"").localeCompare(b.nr||b.name||"","de",{numeric:true}));
+function viewLager(){
+  const list = sortArtikel().filter(a=>!a.aus || state.lAlle);
+  let wert=0; const rows = list.map(a=>{ const b=bestand(a.id); const p=num(a.preis); if(p&&b>0) wert+=b*p; const low = num(a.mindest)!=null && b<=num(a.mindest);
+    return `<tr data-act="l-edit" data-id="${esc(a.id)}" tabindex="0"><td>${esc(a.nr||"")}</td><td>${esc(a.name)}${a.aus?` <span class="chip mut">ausgelistet</span>`:""}</td><td class="num" style="${b<0?"color:var(--bad)":""}">${fmtNum(b,2)} ${esc(a.einheit||"")}</td><td>${low?`<span class="chip ${b<=0?"bad":"warn"}">${b<=0?"leer":"nachfüllen"}</span>`:""}</td><td class="num">${eur(p)}</td><td class="num">${p&&b>0?eur(b*p):"–"}</td><td><button class="btn" style="padding:3px 9px;font-size:.8rem" data-act="l-bew" data-id="${esc(a.id)}">± buchen</button></td></tr>`; }).join("");
+  return `<div class="row"><h2>Lager</h2><span class="spacer"></span><button class="btn" data-act="l-alle">${state.lAlle?"Ausgelistete ausblenden":"Auch ausgelistete"}</button><button class="btn" data-act="l-bew">Zugang / Abgang / Inventur</button><button class="btn primary" data-act="l-new">+ Artikel</button></div>
+  <p class="sub" style="margin:0;max-width:70ch">Der Bestand ergibt sich aus Zugängen (abgefüllt, eingekauft), Inventuren und den Lieferscheinen und Rechnungen aus „Verkauf“, die automatisch abbuchen.</p>
+  ${list.length?`<div class="season"><span><b>${list.filter(a=>!a.aus).length}</b>Artikel</span><span><b>${eur(wert)}</b>Lagerwert zu Verkaufspreisen</span></div>
+  <div class="tablebox"><table class="zb"><thead><tr><th>Nr</th><th>Artikel</th><th class="num">Bestand</th><th></th><th class="num">Preis</th><th class="num">Wert</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+  :`<div class="empty"><p>Noch keine Artikel. Lege an, was du verkaufst oder lagerst, z. B. „Blütenhonig 500 g“, „Waldhonig 250 g“, „Königin begattet“ oder „Gläser 500 g“.</p><button class="btn primary" data-act="l-new">+ Erster Artikel</button></div>`}`;
+}
+function artikelModal(a){
+  const isNew=!a.id; const hist = isNew?[]:bewegungen(a.id).slice(0,30);
+  openModal(`<div class="row"><h2>${isNew?"Artikel anlegen":"Artikel bearbeiten"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Bezeichnung",inp("name",a.name,'required placeholder="z. B. Blütenhonig 500 g"'),"full")}
+      ${F("Artikelnummer",inp("nr",a.nr,'placeholder="optional"'))}
+      ${F("Einheit",inp("einheit",a.einheit||"Stk",'list="einh-l"')+`<datalist id="einh-l">${EINHEITEN.map(x=>`<option value="${x}">`).join("")}</datalist>`)}
+      ${F("Verkaufspreis brutto (€)",inp("preis",fmtEin(a.preis),'inputmode="decimal" placeholder="0,00"'))}
+      ${ustAn()?F("USt-Satz",`<select name="ust">${opts(["0","10","13","20"],String(a.ust??"10"),false)}</select>`):""}
+      ${F("Meldebestand",inp("mindest",a.mindest,'inputmode="decimal" placeholder="z. B. 20"')+`<span class="hint">Darunter zeigt das Lager „nachfüllen“.</span>`)}
+      ${isNew?F("Anfangsbestand",inp("anfang","",'inputmode="decimal" placeholder="0"')):F("Status",seg("aus",[["","im Verkauf"],["ja","ausgelistet"]],a.aus?"ja":""))}
+      ${F("Notiz",`<textarea name="notiz">${esc(a.notiz||"")}</textarea>`,"full")}
+    </div>
+    ${!isNew?`<div class="field"><span class="lab">Bestand: ${fmtNum(bestand(a.id),2)} ${esc(a.einheit||"")} · letzte Bewegungen</span>${hist.length?`<div class="evlog">${hist.map(h=>`<div><span>${fmtDate(h.datum)}</span><span style="font-family:var(--f-mono);min-width:60px;text-align:right;color:${h.menge<0?"var(--bad)":"var(--ok)"}">${h.menge>0?"+":""}${fmtNum(h.menge,2)}</span><span>${esc(h.text)}</span></div>`).join("")}</div>`:`<span class="sub">Noch keine.</span>`}</div>`:""}
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="k-ask-del">Löschen</button><button class="btn" type="button" data-act="l-bew" data-id="${esc(a.id)}">± Bestand buchen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"artikel", rec:a});
+}
+function bewModal(aid, art="zugang"){
+  const arts = sortArtikel().filter(a=>!a.aus);
+  if(!arts.length){ artikelModal({}); toast("Lege zuerst einen Artikel an."); return; }
+  const sel = aid || arts[0].id;
+  openModal(`<div class="row"><h2>Lagerbewegung</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Artikel",`<select name="artikelId" id="f-artikelId">${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===sel?"selected":""}>${esc(a.name)} (Bestand ${fmtNum(bestand(a.id),2)} ${esc(a.einheit||"")})</option>`).join("")}</select>`,"full")}
+      ${F("Art",seg("art",[["zugang","Zugang"],["abgang","Abgang"],["inventur","Inventur (gezählt)"]],art),"full")}
+      ${F("Datum",`<input type="date" name="datum" value="${todayISO()}">`)}
+      ${F(art==="inventur"?"Gezählter Bestand":"Menge",inp("menge","",'inputmode="decimal" required placeholder="z. B. 48"'))}
+      ${F("Text",inp("text","",`placeholder="${art==="zugang"?"z. B. abgefüllt aus Ernte Juni":art==="abgang"?"z. B. Eigenverbrauch, Bruch, Geschenk":"z. B. Inventur 31.12."}"`),"full")}
+      ${art==="zugang"?F("Einkauf",`<label style="display:flex;gap:8px;align-items:center;font-size:.9rem"><input type="checkbox" name="kauf" value="ja"> auch als Ausgabe ins Kassabuch</label>`,"full")+`<div id="kauf-slot" class="fields full" style="grid-column:1/-1;display:none">${F("Betrag (€)",inp("kbetrag","",'inputmode="decimal" placeholder="0,00"'))}${F("Zahlung",seg("kzahlung",[["bar","bar"],["bank","Bank / Karte"]],"bank"))}${F("Kategorie",`<select name="kkat">${opts(AUS_KAT,/königin|zucht/i.test(artikelById(sel)?.name||"")?"Zuchtmaterial":/futter|zucker/i.test(artikelById(sel)?.name||"")?"Futter":"Gläser & Etiketten",false)}</select>`,"full")}</div>`:""}
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Buchen</button></div>`,
+  {kind:"bew", rec:{}});
+}
+
+// --- Verkauf: Kunden, Lieferscheine, Rechnungen ---
+function nextDocNr(typ, datum){
+  const f=firma(); const pre = typ==="rechnung" ? (f.preR||"R") : (f.preL||"LS"); const y=String(datum||todayISO()).slice(0,4);
+  const head = `${pre}-${y}-`; let max=0;
+  for(const d of state.verkaeufe) if(d.typ===typ && String(d.nr||"").startsWith(head)){ const n=parseInt(d.nr.slice(head.length),10); if(n>max) max=n; }
+  return head+String(max+1).padStart(3,"0");
+}
+function docSumme(d){
+  const per = {}; let brutto=0;
+  for(const p of d.positionen||[]){ const g=r2((num(p.menge)||0)*(num(p.preis)||0)); brutto+=g; const s=String(p.ust??0); per[s]=(per[s]||0)+g; }
+  const steuer = Object.entries(per).filter(([s])=>+s>0).map(([s,g])=>{ const netto=r2(g/(1+s/100)); return {satz:+s, brutto:r2(g), netto, ust:r2(g-netto)}; });
+  return {brutto:r2(brutto), steuer, netto:r2(brutto-steuer.reduce((a,x)=>a+x.ust,0))};
+}
+const faellig = d => d.typ==="rechnung" && !d.bezahlt && !d.storniert ? addDays(d.datum, +(d.ziel??firma().ziel??14)||0) : null;
+function docStatus(d){
+  if(d.storniert) return ["mut","storniert"];
+  if(d.typ==="lieferschein") return d.rechnungId ? ["ok","verrechnet"] : ["warn","offen"];
+  if(d.bezahlt) return ["ok","bezahlt"];
+  return daysUntil(faellig(d))<0 ? ["bad","überfällig"] : ["warn","offen"];
+}
+function kundeAdr(k){ return [k.name, k.zusatz, k.strasse, [k.plz,k.ort].filter(Boolean).join(" "), k.land].filter(Boolean); }
+function viewVerkauf(){
+  const sub = state.vSub || "rechnung";
+  const f = firma();
+  const head = `<div class="row"><h2>Verkauf ${sub==="kunden"?"":SZ()}</h2><span class="spacer"></span>
+    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
+    <button class="btn" data-act="firma">Firmendaten</button></div>
+    ${!f.name?`<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Trag zuerst deine Firmendaten ein (Name, Anschrift, Bankverbindung, Umsatzsteuer). Sie stehen auf jedem Lieferschein und jeder Rechnung.</span><button class="btn" data-act="firma">Firmendaten eintragen</button></div>`:""}`;
+  if(sub==="vk") return head + viewVk();
+  if(sub==="kunden"){
+    const list = state.kunden.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
+    return head + `<div class="row"><span class="spacer"></span><button class="btn primary" data-act="ku-new">+ Kunde</button></div>
+    ${list.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Name</th><th>Anschrift</th><th>Kontakt</th><th class="num">Umsatz ${SZ()}</th></tr></thead><tbody>
+    ${list.map(k=>{ const u=state.verkaeufe.filter(d=>d.typ==="rechnung"&&!d.storniert&&d.kundeId===k.id&&inSZ(d.datum)).reduce((a,d)=>a+docSumme(d).brutto,0);
+      return `<tr data-act="ku-edit" data-id="${esc(k.id)}" tabindex="0"><td>${esc(k.name)}${k.zusatz?`<div class="sub">${esc(k.zusatz)}</div>`:""}</td><td>${esc([k.strasse,[k.plz,k.ort].filter(Boolean).join(" ")].filter(Boolean).join(", "))}</td><td>${esc([k.tel,k.email].filter(Boolean).join(" · "))}</td><td class="num">${u?eur(u):"–"}</td></tr>`; }).join("")}
+    </tbody></table></div>`:`<div class="empty"><p>Noch keine Kunden. Stammkunden, Wiederverkäufer und Imkerkollegen hier anlegen, dann sind sie auf jedem Beleg mit einem Tipp ausgewählt.</p><button class="btn primary" data-act="ku-new">+ Erster Kunde</button></div>`}`;
+  }
+  const list = state.verkaeufe.filter(d=>d.typ===sub && inSZ(d.datum)).sort((a,b)=>(b.nr||"").localeCompare(a.nr||"","de",{numeric:true}));
+  const nrs = new Map(); state.verkaeufe.forEach(d=>nrs.set(d.typ+d.nr,(nrs.get(d.typ+d.nr)||0)+1));
+  let top="";
+  if(sub==="rechnung"){
+    const aktiv=list.filter(d=>!d.storniert); const sum=aktiv.reduce((a,d)=>a+docSumme(d).brutto,0); const off=aktiv.filter(d=>!d.bezahlt); const offS=off.reduce((a,d)=>a+docSumme(d).brutto,0);
+    top = `<div class="season"><span><b>${aktiv.length}</b>Rechnungen</span><span><b>${eur(sum)}</b>Umsatz</span><span><b style="color:${off.length?"var(--warn)":"var(--ink)"}">${eur(offS)}</b>offen (${off.length})</span></div>`;
+  } else {
+    const offen = state.verkaeufe.filter(d=>d.typ==="lieferschein" && !d.rechnungId && !d.storniert);
+    const byK = {}; offen.forEach(d=>{ const k=d.kundeId||"name:"+(d.kunde?.name||""); (byK[k] ||= []).push(d); });
+    const sammel = Object.values(byK).filter(a=>a.length>1);
+    if(sammel.length) top = `<div class="status" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Offene Lieferscheine gesammelt verrechnen:</span>${sammel.map(a=>`<button class="btn" data-act="v-sammel" data-id="${esc(a.map(d=>d.id).join(","))}">${esc(a[0].kunde?.name||"Kunde")} (${a.length})</button>`).join("")}</div>`;
+  }
+  return head + top + `<div class="row"><span class="spacer"></span>${sub==="rechnung"?`<button class="btn" data-act="v-csv" ${list.length?"":"disabled"}>Als CSV speichern</button>`:""}<button class="btn primary" data-act="v-new" data-id="${sub}">+ ${DOC_NAME[sub]}</button></div>
+  ${list.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Nr</th><th>Datum</th><th>Kunde</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>
+  ${list.map(d=>{ const [c,t]=docStatus(d); const fl=faellig(d);
+    return `<tr data-act="v-open" data-id="${esc(d.id)}" tabindex="0"><td class="num">${esc(d.nr)}${nrs.get(d.typ+d.nr)>1?` <span class="chip bad" title="Diese Nummer gibt es doppelt">doppelt</span>`:""}</td><td>${fmtDate(d.datum)}</td><td>${esc(d.kunde?.name||"Barverkauf")}${d.verkaeufer?`<div class="sub">über ${esc(d.verkaeufer)}</div>`:""}</td><td class="num">${eur(docSumme(d).brutto)}</td><td><span class="chip ${c}">${t}</span>${fl&&!d.bezahlt?`<div class="sub">fällig ${fmtDate(fl)}</div>`:d.bezahlt?`<div class="sub">${fmtDate(d.bezahlt)} · ${d.zahlung==="bar"?"bar":"Bank"}</div>`:d.rechnungId?`<div class="sub">${esc(docById(d.rechnungId)?.nr||"")}</div>`:""}</td></tr>`; }).join("")}
+  </tbody></table></div>`:`<div class="empty"><p>${sub==="rechnung"?`Noch keine Rechnungen in ${SZ()}. Eine Rechnung bucht den Lagerbestand ab, wenn sie nicht aus einem Lieferschein entsteht. Bezahlt markiert, landet sie im Kassabuch.`:`Noch keine Lieferscheine in ${SZ()}. Ein Lieferschein bucht den Lagerbestand ab. Später machst du daraus mit einem Tipp die Rechnung, auch gesammelt für mehrere Lieferungen.`}</p><button class="btn primary" data-act="v-new" data-id="${sub}">+ ${DOC_NAME[sub]}</button></div>`}`;
+}
+function kundeModal(k){
+  const isNew=!k.id;
+  openModal(`<div class="row"><h2>${isNew?"Kunde anlegen":"Kunde bearbeiten"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Name / Firma",inp("name",k.name,'required'),"full")}
+      ${F("Zusatz",inp("zusatz",k.zusatz,'placeholder="z. B. z. Hd. Frau Maier"'),"full")}
+      ${F("Straße",inp("strasse",k.strasse),"full")}
+      ${F("PLZ",inp("plz",k.plz,'inputmode="numeric"'))}${F("Ort",inp("ort",k.ort))}
+      ${F("Land",inp("land",k.land,'placeholder="leer = Österreich"'))}${F("UID-Nummer",inp("uid",k.uid,'placeholder="nur bei Firmen"'))}
+      ${F("Telefon",inp("tel",k.tel,'type="tel"'))}${F("E-Mail",inp("email",k.email,'type="email"'))}
+      ${F("Notiz",`<textarea name="notiz">${esc(k.notiz||"")}</textarea>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="k-ask-del">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"kunde", rec:k});
+}
+function firmaModal(){
+  const f=firma(); const y=SZ();
+  openModal(`<div class="row"><h2>Firmendaten</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Diese Angaben stehen im Kopf und Fuß jedes Lieferscheins und jeder Rechnung.</p>
+    <div class="fields">
+      ${F("Name / Imkerei",inp("name",f.name,'required placeholder="z. B. Imkerei Muster"'),"full")}
+      ${F("Inhaber/in",inp("inhaber",f.inhaber))}${F("Telefon",inp("tel",f.tel,'type="tel"'))}
+      ${F("Straße",inp("strasse",f.strasse),"full")}
+      ${F("PLZ",inp("plz",f.plz,'inputmode="numeric"'))}${F("Ort",inp("ort",f.ort))}
+      ${F("E-Mail",inp("email",f.email,'type="email"'))}${F("Web",inp("web",f.web))}
+      ${F("UID-Nummer",inp("uid",f.uid,'placeholder="ATU…, falls vorhanden"'))}${F("Betriebsnummer (LFBIS)",inp("lfbis",f.lfbis))}
+      ${F("IBAN",inp("iban",f.iban,'placeholder="AT.."'))}${F("BIC",inp("bic",f.bic))}
+      ${F("Bank",inp("bank",f.bank))}${F("Zahlungsziel (Tage)",inp("ziel",f.ziel??"14",'inputmode="numeric"'))}
+      ${F("Umsatzsteuer",seg("ust",[["ohne","ohne USt (Kleinunternehmer)"],["mit","mit USt"]],f.ust||"ohne"),"full")}
+      ${F("Hinweis auf jeder Rechnung",`<textarea name="hinweis" placeholder="${esc(KLEIN_TEXT)}">${esc(f.hinweis??"")}</textarea><span class="hint">Leer lassen: bei „ohne USt“ steht automatisch der Kleinunternehmer-Hinweis. Pauschalierte Land- und Forstwirte tragen hier ihren Hinweis ein. Im Zweifel Steuerberater oder Landwirtschaftskammer fragen.</span>`,"full")}
+      ${F("Rechnungs-Präfix",inp("preR",f.preR||"R"))}${F("Lieferschein-Präfix",inp("preL",f.preL||"LS"))}
+      ${F("Fußzeile",inp("fuss",f.fuss,'placeholder="z. B. Mitglied im Imkerverein Musterdorf"'),"full")}
+      ${F("Logo",`<div class="row">${f.logo?`<img src="${esc(f.logo)}" alt="Logo" style="max-height:56px;max-width:160px;border:1px solid var(--line);border-radius:6px;background:#fff">`:""}<label class="btn">${f.logo?"Logo ersetzen":"Logo wählen"}<input type="file" id="f-logo" accept="image/*" hidden></label>${f.logo?`<button class="btn ghost" type="button" data-act="logo-weg">Entfernen</button>`:""}</div>`,"full")}
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"firma", rec:f, logo:f.logo?{d:f.logo,w:f.logoW,h:f.logoH}:null});
+}
+async function logoLaden(file){
+  const ctx=modalCtx; try{
+    const bmp=await createImageBitmap(file); const s=Math.min(1,500/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas"); c.width=Math.round(bmp.width*s); c.height=Math.round(bmp.height*s);
+    const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(bmp,0,0,c.width,c.height);
+    if(modalCtx!==ctx) return; ctx.logo={d:c.toDataURL("image/jpeg",0.9), w:c.width, h:c.height};
+    const keep=formData(); firmaModalKeep(keep);
+  }catch(e){ toast("Bild konnte nicht gelesen werden."); }
+}
+function firmaModalKeep(keep){ const logo=modalCtx.logo; firmaModal(); modalCtx.logo=logo; for(const [k,v] of Object.entries(keep)){ const el=$(`#sheet [name="${k}"]`); if(!el) continue; if(el.type==="radio"){ const r=$(`#sheet [name="${k}"][value="${v}"]`); if(r) r.checked=true; } else el.value=v; }
+  const img = $("#sheet img[alt=Logo]"); if(logo && !img){ const lab=$("#f-logo").closest(".row"); lab.insertAdjacentHTML("afterbegin",`<img src="${esc(logo.d)}" alt="Logo" style="max-height:56px;max-width:160px;border:1px solid var(--line);border-radius:6px;background:#fff">`); } else if(img){ if(logo) img.src=logo.d; else img.remove(); } }
+
+// Beleg-Formular (Lieferschein / Rechnung)
+function posRow(p, i){
+  const arts = sortArtikel().filter(a=>!a.aus || a.id===p.artikelId);
+  return `<div class="posrow" data-i="${i}">
+    <select class="p-art" aria-label="Artikel"><option value="">– freier Text –</option>${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===p.artikelId?"selected":""}>${esc(a.name)}</option>`).join("")}</select>
+    <input class="p-text" value="${esc(p.text||"")}" placeholder="Bezeichnung" aria-label="Bezeichnung">
+    <input class="p-menge" value="${esc(p.menge!=null?String(p.menge).replace(".",","):"")}" inputmode="decimal" placeholder="Menge" aria-label="Menge">
+    <input class="p-einh" value="${esc(p.einheit||"")}" placeholder="Einh." aria-label="Einheit">
+    <input class="p-preis" value="${esc(fmtEin(p.preis))}" inputmode="decimal" placeholder="€ brutto" aria-label="Einzelpreis brutto">
+    ${ustAn()?`<select class="p-ust" aria-label="USt">${["0","10","13","20"].map(s=>`<option ${String(p.ust??"10")===s?"selected":""}>${s}</option>`).join("")}</select>`:""}
+    <button type="button" class="btn ghost" data-act="pos-del" data-id="${i}" aria-label="Zeile entfernen">✕</button></div>`;
+}
+function readPos(){
+  return [...document.querySelectorAll("#sheet .posrow")].map(r=>{ const g=c=>r.querySelector(c)?.value.trim()||""; return {artikelId:g(".p-art")||undefined, text:g(".p-text"), menge:num(g(".p-menge")), einheit:g(".p-einh"), preis:num(g(".p-preis")), ust: ustAn()? +(g(".p-ust")||0) : 0}; });
+}
+function refreshPos(){ const s=$("#pos-slot"); if(!s) return; s.innerHTML = modalCtx.pos.map(posRow).join(""); posSumme(); }
+function posSumme(){ const el=$("#pos-sum"); if(!el) return; const s=docSumme({positionen:readPos()}); el.innerHTML = `Summe <strong>${eur(s.brutto)}</strong>${s.steuer.length?` · darin USt ${s.steuer.map(x=>`${x.satz} %: ${eur(x.ust)}`).join(", ")}`:""}`; }
+function kundeFelder(d){
+  const k = d.kunde || {};
+  if(VK) return `${F("Kunde (optional)",inp("kname",k.name,'placeholder="Name"'))}${F("Anschrift (optional)",inp("kadr",(k.adr||[]).join(", "),'placeholder="Straße, PLZ Ort"'))}`;
+  return `${F("Kunde",`<select name="kundeId" id="f-kundeId"><option value="">– Barverkauf / einmalig –</option>${state.kunden.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","de")).map(x=>`<option value="${esc(x.id)}" ${x.id===d.kundeId?"selected":""}>${esc(x.name)}</option>`).join("")}</select>`,"full")}
+    <div id="einmal-slot" class="fields" style="grid-column:1/-1;${d.kundeId?"display:none":""}">
+      ${F("Name (optional)",inp("kname",d.kundeId?"":k.name))}${F("Anschrift (optional)",inp("kadr",d.kundeId?"":(k.adr||[]).join(", "),'placeholder="Straße, PLZ Ort"'))}
+    </div>`;
+}
+function docModal(d){
+  const isNew=!d.id; const typ=d.typ||"rechnung"; const R=typ==="rechnung";
+  const pos = (d.positionen&&d.positionen.length) ? d.positionen.map(p=>({...p})) : [{menge:1}];
+  const ls = (d.lsIds||[]).map(docById).filter(Boolean);
+  openModal(`<div class="row"><h2>${VK?"Neuer Verkauf":`${isNew?(R?"Neue ":"Neuer "):""}${DOC_NAME[typ]} ${isNew?"":esc(d.nr)}`}</h2>${d.storniert?`<span class="chip mut">storniert</span>`:""}<span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${VK?F("Beleg",seg("vktyp",[["rechnung","Rechnung"],["lieferschein","Lieferschein"]],typ),"full"):""}
+      ${F("Nummer",VK?inp("nr",vkNextNr(typ,d.datum),'readonly'):inp("nr",d.nr||nextDocNr(typ,d.datum),'required'))}
+      ${F(R?"Rechnungsdatum":"Lieferdatum",`<input type="date" name="datum" id="f-datum" value="${esc(d.datum||todayISO())}">`)}
+      ${R&&!VK?F("Lieferdatum / Leistungszeitraum",inp("leistung",d.leistung,'placeholder="leer = wie Rechnungsdatum"')):""}
+      ${R&&!VK?F("Zahlungsziel (Tage)",inp("ziel",d.ziel??firma().ziel??"14",'inputmode="numeric"')):""}
+      ${d.verkaeufer&&!VK?F("Erfasst von",`<span>${esc(d.verkaeufer)}</span>`):""}
+      ${kundeFelder(d)}
+      ${ls.length?F("Aus Lieferschein",ls.map(x=>`<button type="button" class="btn" data-act="v-open" data-id="${esc(x.id)}">${esc(x.nr)}</button>`).join(" ")+`<span class="hint">Der Lagerbestand wurde schon mit dem Lieferschein abgebucht.</span>`,"full"):""}
+      ${!R&&d.rechnungId?F("Verrechnet mit",`<button type="button" class="btn" data-act="v-open" data-id="${esc(d.rechnungId)}">${esc(docById(d.rechnungId)?.nr||"Rechnung")}</button>`,"full"):""}
+    </div>
+    <div class="field ${ustAn()?"ustan":""}"><span class="lab">Positionen</span><div class="poshead"><span>Artikel</span><span>Bezeichnung</span><span>Menge</span><span>Einh.</span><span>Preis €</span>${ustAn()?"<span>USt %</span>":""}<span></span></div><div id="pos-slot"></div>
+      <div class="row"><button type="button" class="btn" data-act="pos-add">+ Position</button><span class="spacer"></span><span id="pos-sum" class="sub"></span></div></div>
+    <div class="fields">
+      ${F("Text auf dem Beleg",`<textarea name="notiz" placeholder="z. B. Vielen Dank für Ihren Einkauf!">${esc(d.notiz||"")}</textarea>`,"full")}
+      ${R&&VK?F("Zahlung",seg("zahlung",[["bar","bar bezahlt"],["bank","per Überweisung"]],d.zahlung||"bar"),"full"):""}
+      ${R&&!VK?F("Bezahlt",`<label style="display:flex;gap:8px;align-items:center;font-size:.9rem"><input type="checkbox" name="bez" value="ja" ${d.bezahlt?"checked":""}> bezahlt am</label><div id="bez-slot" class="row" style="${d.bezahlt?"":"display:none"}"><input type="date" name="bezahlt" value="${esc(d.bezahlt||todayISO())}" style="width:auto">${seg("zahlung",[["bar","bar"],["bank","Bank"]],d.zahlung||"bar")}</div><span class="hint">Bezahlt landet die Rechnung als Einnahme im Kassabuch.</span>`,"full"):""}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">
+      ${!isNew&&!VK?`<button class="btn danger" type="button" data-act="k-ask-del">${d.storniert?"Löschen":"Stornieren / Löschen"}</button>`:""}
+      ${!isNew&&!R&&!d.rechnungId&&!d.storniert?`<button class="btn" type="button" data-act="v-zur" data-id="${esc(d.id)}">Rechnung daraus</button>`:""}
+      <span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button>
+      <button class="btn" type="submit" value="pdf">Speichern + PDF</button><button class="btn primary" type="submit" value="save">Speichern</button></div>`,
+  {kind:"doc", rec:{...d, typ}, pos});
+  refreshPos();
+}
+function docAusLs(ids){
+  const lss = ids.map(docById).filter(Boolean); if(!lss.length) return;
+  const k = lss[0];
+  const positionen = lss.flatMap(l=> lss.length>1 ? [{text:`Lieferschein ${l.nr} vom ${fmtDate(l.datum)}`, menge:null, preis:null}, ...(l.positionen||[])] : (l.positionen||[]));
+  closeModal(false);
+  docModal({typ:"rechnung", kundeId:k.kundeId, kunde:k.kunde, positionen:positionen.map(p=>{ const a=artikelById(p.artikelId); return {...p, preis: p.preis ?? (a?num(a.preis):null), ust: p.ust ?? (a?(a.ust??10):0)}; }), lsIds:lss.map(l=>l.id), leistung: lss.length>1 ? `${fmtDate(lss.map(l=>l.datum).sort()[0])} – ${fmtDate(lss.map(l=>l.datum).sort().pop())}` : fmtDate(k.datum)});
+}
+
+// --- PDF (eigener kleiner Generator, Schrift Helvetica) ---
+const CP1252 = {"€":0x80,"‚":0x82,"ƒ":0x83,"„":0x84,"…":0x85,"†":0x86,"‡":0x87,"ˆ":0x88,"‰":0x89,"Š":0x8A,"‹":0x8B,"Œ":0x8C,"Ž":0x8E,"‘":0x91,"’":0x92,"“":0x93,"”":0x94,"•":0x95,"–":0x96,"—":0x97,"˜":0x98,"™":0x99,"š":0x9A,"›":0x9B,"œ":0x9C,"ž":0x9E,"Ÿ":0x9F};
+let measureCtx=null;
+function pdfDoc(){
+  const W=595.28, H=841.89; const pages=[]; let ops=null; const imgs=[];
+  const pdfStr = s => { let o="("; for(const ch of String(s).replace(/[   ]/g," ")){ let c=ch.codePointAt(0); if(CP1252[ch]) c=CP1252[ch]; else if(c>255) c=63; if(c===40||c===41||c===92) o+="\\"+ch; else if(c<32||c>126) o+="\\"+c.toString(8).padStart(3,"0"); else o+=ch; } return o+")"; };
+  const fx = n => (Math.round(n*100)/100).toString();
+  const api = {W, H,
+    page(){ ops=[]; pages.push(ops); },
+    width(s, size=10, bold=false){ if(!measureCtx) measureCtx=document.createElement("canvas").getContext("2d"); measureCtx.font=`${bold?"bold ":""}100px Helvetica, Arial, "Liberation Sans", sans-serif`; return measureCtx.measureText(String(s)).width*size/100; },
+    text(x, y, s, o={}){ const size=o.size||10, bold=!!o.bold; let xx=x; if(o.align==="right") xx=x-api.width(s,size,bold); else if(o.align==="center") xx=x-api.width(s,size,bold)/2;
+      ops.push(`BT ${o.gray!=null?fx(o.gray)+" g ":"0 g "}/${bold?"F2":"F1"} ${fx(size)} Tf ${fx(xx)} ${fx(H-y)} Td ${pdfStr(s)} Tj ET`); },
+    line(x1,y1,x2,y2,w=0.5,gray=0){ ops.push(`${fx(gray)} G ${fx(w)} w ${fx(x1)} ${fx(H-y1)} m ${fx(x2)} ${fx(H-y2)} l S`); },
+    rect(x,y,w,h,gray){ ops.push(`${fx(gray)} g ${fx(x)} ${fx(H-y-h)} ${fx(w)} ${fx(h)} re f`); },
+    wrap(s, maxW, size=10, bold=false){ const out=[]; for(const para of String(s||"").split(/\n/)){ let line=""; for(const w of para.split(/\s+/)){ const t=line?line+" "+w:w; if(api.width(t,size,bold)<=maxW || !line) line=t; else { out.push(line); line=w; } } out.push(line); } return out; },
+    image(dataUrl, pxW, pxH, x, y, w, h){ const bin=atob(dataUrl.split(",")[1]); const bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i); imgs.push({bytes,pxW,pxH}); ops.push(`q ${fx(w)} 0 0 ${fx(h)} ${fx(x)} ${fx(H-y-h)} cm /Im${imgs.length} Do Q`); },
+    pageCount(){ return pages.length; },
+    onPage(i){ ops=pages[i]; },
+    blob(){
+      const enc=new TextEncoder(); const chunks=[]; let len=0; const offs=[];
+      const push = x => { const b = typeof x==="string" ? enc.encode(x) : x; chunks.push(b); len+=b.length; };
+      const obj = (n, body) => { offs[n]=len; push(`${n} 0 obj\n`); for(const b of [].concat(body)) push(b); push(`\nendobj\n`); };
+      const nImg=imgs.length, first=5+nImg; const kids=pages.map((_,i)=>`${first+i*2} 0 R`).join(" ");
+      push("%PDF-1.4\n"); push(new Uint8Array([37,226,227,207,211,10]));
+      obj(1,"<< /Type /Catalog /Pages 2 0 R >>");
+      obj(2,`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+      obj(3,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+      obj(4,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      imgs.forEach((im,i)=>obj(5+i,[`<< /Type /XObject /Subtype /Image /Width ${im.pxW} /Height ${im.pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`, im.bytes, "\nendstream"]));
+      const xo = nImg ? `/XObject << ${imgs.map((_,i)=>`/Im${i+1} ${5+i} 0 R`).join(" ")} >>` : "";
+      pages.forEach((p,i)=>{ const n=first+i*2; const content=p.join("\n");
+        obj(n,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> ${xo} >> /Contents ${n+1} 0 R >>`);
+        obj(n+1,[`<< /Length ${enc.encode(content).length} >>\nstream\n`, content, "\nendstream"]); });
+      const total=first+pages.length*2; const xref=len;
+      push(`xref\n0 ${total}\n0000000000 65535 f \n`); for(let i=1;i<total;i++) push(String(offs[i]).padStart(10,"0")+" 00000 n \n");
+      push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+      return new Blob(chunks,{type:"application/pdf"});
+    }
+  };
+  return api;
+}
+function docPdf(d){
+  const f=firma(); const R=d.typ==="rechnung"; const P=pdfDoc(); const L=56, Rt=P.W-56; const s=docSumme(d);
+  const mitPreis = R || d.mitPreis;
+  P.page();
+  // Kopf
+  let ky=56;
+  if(f.logo && f.logoW){ const h=Math.min(60, 150*f.logoH/f.logoW), w=h*f.logoW/f.logoH; P.image(f.logo, f.logoW, f.logoH, Rt-w, 40, w, h); ky=40+h+12; }
+  const kopf=[[f.name,true], [f.inhaber&&f.inhaber!==f.name?f.inhaber:""], [f.strasse], [[f.plz,f.ort].filter(Boolean).join(" ")], [f.tel?"Tel. "+f.tel:""], [f.email], [f.web], [f.uid?"UID: "+f.uid:""]].filter(x=>x[0]);
+  kopf.forEach(([t,b],i)=>P.text(Rt, ky+i*12, t, {size:b?11:9, bold:b, align:"right", gray:b?0:.25}));
+  // Empfänger
+  const absender=[f.name,f.strasse,[f.plz,f.ort].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+  if(absender){ P.text(L,150,absender,{size:7,gray:.4}); P.line(L,153,L+P.width(absender,7),153,.3,.6); }
+  const k = d.kundeId && kundeById(d.kundeId) ? kundeAdr(kundeById(d.kundeId)) : (d.kunde?.adr ? [d.kunde.name,...d.kunde.adr].filter(Boolean) : [d.kunde?.name].filter(Boolean));
+  const kuid = d.kundeId ? kundeById(d.kundeId)?.uid : "";
+  (k.length?k:["Barverkauf"]).forEach((t,i)=>P.text(L,170+i*13,t,{size:10.5, bold:i===0}));
+  if(kuid) P.text(L,170+k.length*13,"UID: "+kuid,{size:9,gray:.25});
+  // Infoblock
+  const info=[[R?"Rechnungsnummer":"Lieferscheinnummer", d.nr], [R?"Rechnungsdatum":"Datum", fmtDate(d.datum)]];
+  if(R) info.push(["Lieferdatum", d.leistung || fmtDate(d.datum)]);
+  if((d.lsIds||[]).length) info.push(["Lieferschein", d.lsIds.map(id=>docById(id)?.nr).filter(Boolean).join(", ")]);
+  if(f.lfbis) info.push(["Betriebsnummer", f.lfbis]);
+  info.forEach(([a,b],i)=>{ P.text(Rt-200,240+i*13,a,{size:9,gray:.35}); P.text(Rt,240+i*13,b,{size:9.5,align:"right"}); });
+  let y = Math.max(240+info.length*13+26, 290);
+  P.text(L,y,DOC_NAME[d.typ]+(d.storniert?" (STORNIERT)":""),{size:18,bold:true}); y+=26;
+  // Tabelle
+  const U = mitPreis && ustAn();
+  const col = mitPreis ? {pos:L, txt:L+26, menge:Rt-(U?215:180), einh:Rt-(U?209:174), ust:Rt-135, preis:Rt-72, sum:Rt} : {pos:L, txt:L+26, menge:Rt-50, einh:Rt-44};
+  const txtW = col.menge-40-col.txt;
+  const head = () => { P.rect(L,y-11,Rt-L,17,.93); P.text(col.pos,y,"Pos",{size:8.5,bold:true}); P.text(col.txt,y,"Bezeichnung",{size:8.5,bold:true}); P.text(col.menge,y,"Menge",{size:8.5,bold:true,align:"right"}); P.text(col.einh,y,"Einh.",{size:8.5,bold:true});
+    if(mitPreis){ if(U) P.text(col.ust,y,"USt",{size:8.5,bold:true,align:"right"}); P.text(col.preis,y,"Einzelpreis",{size:8.5,bold:true,align:"right"}); P.text(col.sum,y,"Gesamt",{size:8.5,bold:true,align:"right"}); } y+=20; };
+  head();
+  let nr=0; const fuss = 770;
+  for(const p of d.positionen||[]){
+    const lines = P.wrap(p.text||artikelById(p.artikelId)?.name||"", txtW, 9.5);
+    if(y + lines.length*12 > fuss-40){ P.page(); y=60; head(); }
+    const istZeile = p.menge!=null || p.preis!=null;
+    if(istZeile){ nr++; P.text(col.pos,y,String(nr),{size:9.5}); P.text(col.menge,y,fmtNum(p.menge,3),{size:9.5,align:"right"}); P.text(col.einh,y,p.einheit||"",{size:9.5});
+      if(mitPreis){ P.text(col.preis,y,eur(p.preis),{size:9.5,align:"right"}); P.text(col.sum,y,eur(r2((num(p.menge)||0)*(num(p.preis)||0))),{size:9.5,align:"right"}); if(U) P.text(col.ust,y,`${p.ust||0} %`,{size:9.5,align:"right"}); } }
+    lines.forEach((t,i)=>P.text(col.txt,y+i*12,t,{size:9.5,bold:!istZeile}));
+    y += lines.length*12 + 6; P.line(L,y-9,Rt,y-9,.3,.8);
+  }
+  // Summen
+  if(mitPreis){
+    if(y>fuss-120){ P.page(); y=60; }
+    y+=6; const lx=Rt-200;
+    if(ustAn() && s.steuer.length){ P.text(lx,y,"Summe netto",{size:9.5}); P.text(Rt,y,eur(s.netto),{size:9.5,align:"right"}); y+=13;
+      for(const t of s.steuer){ P.text(lx,y,`USt ${t.satz} % von ${eur(t.netto)}`,{size:9.5}); P.text(Rt,y,eur(t.ust),{size:9.5,align:"right"}); y+=13; } }
+    P.line(lx,y-8,Rt,y-8,.8); y+=6; P.text(lx,y,"Gesamtbetrag",{size:11,bold:true}); P.text(Rt,y,eur(s.brutto),{size:11,bold:true,align:"right"}); y+=26;
+  }
+  const absatz = (t, o={}) => { for(const l of P.wrap(t, Rt-L, o.size||9.5)){ if(y>fuss-20){ P.page(); y=60; } P.text(L,y,l,{size:o.size||9.5, gray:o.gray}); y+=13; } y+=5; };
+  if(R){
+    const hinweis = (f.hinweis||"").trim() || (!ustAn() ? KLEIN_TEXT : "");
+    if(hinweis) absatz(hinweis,{gray:.25});
+    if(d.bezahlt) absatz(d.zahlung==="bar" ? `Betrag dankend in bar erhalten am ${fmtDate(d.bezahlt)}.` : `Bezahlt am ${fmtDate(d.bezahlt)}. Vielen Dank!`);
+    else if(!d.storniert){ const bis=faellig(d); absatz(`Bitte überweisen Sie den Betrag ${+(d.ziel??f.ziel??14)?`bis ${fmtDate(bis)} `:""}ohne Abzug${f.iban?` auf das Konto IBAN ${f.iban}${f.bic?", BIC "+f.bic:""}${f.bank?" ("+f.bank+")":""}`:""}. Verwendungszweck: ${d.nr}.`); }
+  }
+  if(d.notiz) absatz(d.notiz);
+  if(!R){ if(y>fuss-70){ P.page(); y=60; } y=Math.max(y+30, Math.min(fuss-60, y+30)); P.line(L,y,L+200,y,.5); P.line(Rt-200,y,Rt,y,.5); P.text(L,y+11,"Datum",{size:8,gray:.4}); P.text(Rt-200,y+11,"Ware erhalten (Unterschrift)",{size:8,gray:.4}); }
+  // Fußzeilen auf jeder Seite
+  const n=P.pageCount(); const fz=[f.name,[f.strasse,[f.plz,f.ort].filter(Boolean).join(" ")].filter(Boolean).join(", "),f.iban?"IBAN "+f.iban:"",f.bic?"BIC "+f.bic:"",f.fuss||""].filter(Boolean).join(" · ");
+  for(let i=0;i<n;i++){ P.onPage(i); P.line(L,fuss+14,Rt,fuss+14,.3,.7);
+    P.wrap(fz, n>1?Rt-L-70:Rt-L, 7.5).slice(0,3).forEach((t,j)=>P.text(L,fuss+26+j*10,t,{size:7.5,gray:.4}));
+    if(n>1) P.text(Rt,fuss+26,`Seite ${i+1} von ${n}`,{size:7.5,gray:.4,align:"right"}); }
+  return P.blob();
+}
+function pdfName(d){ return `${DOC_NAME[d.typ]} ${d.nr}${d.kunde?.name?" "+d.kunde.name:""}.pdf`.replace(/[\\/:*?"<>|]+/g,"-"); }
+function pdfAusgeben(d, teilen){
+  let blob; try{ blob=docPdf(d); }catch(e){ console.error(e); toast("PDF konnte nicht erstellt werden."); return; }
+  const name=pdfName(d);
+  if(teilen && navigator.canShare){ const file=new File([blob],name,{type:"application/pdf"}); if(navigator.canShare({files:[file]})){ navigator.share({files:[file], title:name}).catch(()=>{}); return; } }
+  fileSaver.save({filename:name, data:blob}).then(()=>toast("PDF gespeichert: "+name));
+}
+
+// --- Kassabuch ⇄ Rechnung ---
+async function syncBuchung(doc){
+  if(!doc || doc.typ!=="rechnung") return;
+  const b = state.buchungen.find(x=>x.rechnungId===doc.id);
+  if(doc.bezahlt && !doc.storniert){
+    const s=docSumme(doc);
+    const kat = b?.kategorie || ((doc.positionen||[]).some(p=>/königin/i.test(p.text||""))?"Königinnen":"Honigverkauf");
+    const body = {...(b||{}), art:"einnahme", datum:doc.bezahlt, betrag:s.brutto, zahlung:doc.zahlung==="bank"?"bank":"bar", text:`${doc.nr} · ${doc.kunde?.name||"Barverkauf"}${doc.verkaeufer?" ("+doc.verkaeufer+")":""}`, kategorie:kat, rechnungId:doc.id, ust:s.steuer[0]?.satz ?? 0, dateien:b?.dateien||[]};
+    if(!b) body.id="b-"+doc.id;
+    if(!b || String(b.datum).slice(0,4)!==String(doc.bezahlt).slice(0,4)) body.nr=nextBNr(doc.bezahlt);
+    await store.save("buchungen", body);
+  } else if(b) await store.remove("buchungen", b.id);
+}
+const teilenGeraet = () => !!navigator.canShare && matchMedia("(pointer:coarse)").matches;
+
+function bizDelConfirm(){
+  const {kind,rec}=modalCtx; let msg="", extra="";
+  if(kind==="buchung") msg = rec.rechnungId ? `Buchung löschen? Die ${esc(docById(rec.rechnungId)?.nr||"Rechnung")} gilt dann wieder als offen.` : `Buchung ${bNr(rec)} löschen? Angehängte Belege werden mitgelöscht.`;
+  else if(kind==="ablage") msg = "Dokument und Dateien löschen?";
+  else if(kind==="kunde") msg = `Kunde „${esc(rec.name)}“ löschen? Bestehende Belege behalten Name und Anschrift.`;
+  else if(kind==="artikel"){ const used = state.lagerbew.some(m=>m.artikelId===rec.id) || state.verkaeufe.some(d=>(d.positionen||[]).some(p=>p.artikelId===rec.id));
+    if(used){ $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>„${esc(rec.name)}“ kommt in Lagerbewegungen oder Belegen vor. Setz ihn stattdessen auf „ausgelistet“, dann bleibt die Geschichte erhalten.</span></div>`; return; }
+    msg = `Artikel „${esc(rec.name)}“ löschen?`; }
+  else if(kind==="doc"){
+    if(rec.typ==="lieferschein" && rec.rechnungId){ $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Dieser Lieferschein ist schon mit ${esc(docById(rec.rechnungId)?.nr||"einer Rechnung")} verrechnet. Storniere zuerst die Rechnung.</span></div>`; return; }
+    msg = rec.storniert ? `${DOC_NAME[rec.typ]} ${esc(rec.nr)} endgültig löschen?` : `${DOC_NAME[rec.typ]} ${esc(rec.nr)} stornieren? Die Nummer bleibt belegt und als „storniert“ sichtbar, der Lagerbestand wird zurückgebucht${rec.bezahlt?", die Einnahme aus dem Kassabuch entfernt":""}. Nur ein Tippfehler-Beleg, der nie hinausging, sollte gelöscht werden.`;
+    if(!rec.storniert) extra = `<button class="btn danger" type="button" data-act="k-storno">Stornieren</button>`;
+  }
+  $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>${msg}</span><div class="row">${extra}<button class="btn danger" type="button" data-act="k-do-del">Endgültig löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`;
+}
+function bizDelete(storno){
+  const {kind,rec}=modalCtx; closeModal(true);
+  busy(async()=>{
+    if(kind==="buchung"){ await store.remove("buchungen",rec.id); dropFotos((rec.dateien||[]).map(f=>f.id)); const d=rec.rechnungId&&docById(rec.rechnungId); if(d) await store.save("verkaeufe",{...d, bezahlt:null}); }
+    else if(kind==="ablage"){ await store.remove("ablage",rec.id); dropFotos((rec.dateien||[]).map(f=>f.id)); }
+    else if(kind==="kunde") await store.remove("kunden",rec.id);
+    else if(kind==="artikel") await store.remove("artikel",rec.id);
+    else if(kind==="doc"){
+      const d=docById(rec.id)||rec;
+      for(const l of (d.lsIds||[]).map(docById).filter(Boolean)) if(l.rechnungId===d.id){ const o={...l}; delete o.rechnungId; await store.save("verkaeufe",o); }
+      if(storno){ await store.save("verkaeufe",{...d, storniert:todayISO()}); await syncBuchung({...d, storniert:true}); }
+      else { await store.remove("verkaeufe",d.id); await syncBuchung({...d, bezahlt:null}); }
+    }
+    toast(storno?"Storniert":"Gelöscht");
+  });
+}
+
+function bizClick(act, id, t){
+  switch(act){
+    case "k-sub": state.kSub=id; render(); return true;
+    case "k-filter": state.kFilter=id; render(); return true;
+    case "k-new": buchungModal({}); return true;
+    case "k-edit": { const b=state.buchungen.find(x=>x.id===id); if(b) buchungModal({...b}); return true; }
+    case "k-anfang": anfangModal(); return true;
+    case "k-csv": { const {list,lauf}=kassaSummen();
+      saveCsv(`kassabuch-${SZ()}.csv`,[["Nr","Datum","Art","Kategorie","Text","Zahlung","Einnahme","Ausgabe","USt %","Kassastand bar","Belege"],["","01.01."+SZ(),"Anfangsbestand","","","bar","","","",fmtNum(kassaAnfang(SZ()),2),""],...list.map(b=>[bNr(b),fmtDate(b.datum),b.art==="einnahme"?"Einnahme":"Ausgabe",b.kategorie,b.text,b.zahlung==="bar"?"bar":"Bank",b.art==="einnahme"?fmtNum(num(b.betrag),2):"",b.art==="ausgabe"?fmtNum(num(b.betrag),2):"",b.ust??"",b.zahlung==="bar"?fmtNum(lauf.get(b.id),2):"",[...(b.dateien||[]).map(f=>f.name), b.rechnungId?docById(b.rechnungId)?.nr:""].filter(Boolean).join("; ")])]); return true; }
+    case "a-new": ablageModal({}); return true;
+    case "a-edit": { const a=state.ablage.find(x=>x.id===id); if(a) ablageModal({...a}); return true; }
+    case "file-open": { const f=(modalCtx?.dateien||[]).find(x=>x.id===id) || [...state.buchungen,...state.ablage].flatMap(x=>x.dateien||[]).find(x=>x.id===id);
+      if(!fotoUrl(id)){ toast("Die Datei ist auf diesem Gerät noch nicht geladen. Bitte kurz abgleichen."); return true; }
+      if(f?.typ==="application/pdf") window.open(fotoUrl(id),"_blank"); else showPhoto(id); return true; }
+    case "file-remove": { const c=modalCtx; if(!c) return true; c.dateien=c.dateien.filter(x=>x.id!==id); if(c.newUploads.includes(id)){ c.newUploads=c.newUploads.filter(x=>x!==id); dropFotos([id]); } refreshFiles(); return true; }
+    case "l-new": artikelModal({}); return true;
+    case "l-edit": { const a=artikelById(id); if(a) artikelModal({...a}); return true; }
+    case "l-bew": bewModal(id); return true;
+    case "l-alle": state.lAlle=!state.lAlle; render(); return true;
+    case "v-sub": state.vSub=id; render(); return true;
+    case "v-new": docModal({typ:id}); return true;
+    case "v-open": { const d=docById(id); if(d){ if(modalCtx) closeModal(); state.tab="verkauf"; state.vSub=d.typ; render(); docModal({...d}); } return true; }
+    case "v-zur": docAusLs([id]); return true;
+    case "v-sammel": docAusLs(id.split(",")); return true;
+    case "v-csv": { const list=state.verkaeufe.filter(d=>d.typ==="rechnung"&&inSZ(d.datum)).sort((a,b)=>(a.nr||"").localeCompare(b.nr||"","de",{numeric:true}));
+      saveCsv(`rechnungen-${SZ()}.csv`,[["Nr","Datum","Kunde","Netto","USt","Brutto","Status","Bezahlt am","Zahlung"],...list.map(d=>{ const s=docSumme(d); return [d.nr,fmtDate(d.datum),d.kunde?.name||"Barverkauf",fmtNum(s.netto,2),fmtNum(s.brutto-s.netto,2),fmtNum(s.brutto,2),docStatus(d)[1],d.bezahlt?fmtDate(d.bezahlt):"",d.bezahlt?(d.zahlung==="bar"?"bar":"Bank"):""]; })]); return true; }
+    case "ku-new": kundeModal({}); return true;
+    case "ku-edit": { const k=kundeById(id); if(k) kundeModal({...k}); return true; }
+    case "firma": firmaModal(); return true;
+    case "logo-weg": { const keep=formData(); modalCtx.logo=null; firmaModalKeep(keep); return true; }
+    case "pos-add": modalCtx.pos=readPos(); modalCtx.pos.push({menge:1}); refreshPos(); $("#pos-slot .posrow:last-child .p-art")?.focus(); return true;
+    case "pos-del": modalCtx.pos=readPos(); modalCtx.pos.splice(+id,1); if(!modalCtx.pos.length) modalCtx.pos.push({menge:1}); refreshPos(); return true;
+    case "k-ask-del": bizDelConfirm(); return true;
+    case "k-do-del": bizDelete(false); return true;
+    case "k-storno": bizDelete(true); return true;
+  }
+  return false;
+}
+function bizChange(ev){
+  const t=ev.target, c=modalCtx;
+  if(t.name==="vktyp" && c?.kind==="doc" && VK){ const cur=formData(); const pos=readPos(); docModal({typ:t.value, datum:cur.datum, kunde:{name:cur.kname||"", adr:cur.kadr?cur.kadr.split(/\s*,\s*/):[]}, notiz:cur.notiz, zahlung:cur.zahlung, positionen:pos}); $(`#sheet input[name=vktyp][value="${t.value}"]`)?.focus(); return; }
+  if(t.name==="art" && c?.kind==="buchung"){ const keep={dateien:c.dateien,newUploads:c.newUploads,uploading:c.uploading}; const cur=formData(); buchungModal({...c.rec, ...cur, kategorie:undefined, art:t.value}, keep); return; }
+  if(t.name==="art" && c?.kind==="bew"){ bewModal($("#f-artikelId")?.value, t.value); return; }
+  if(t.name==="kauf"){ $("#kauf-slot").style.display=t.checked?"grid":"none"; return; }
+  if(t.name==="bez"){ $("#bez-slot").style.display=t.checked?"flex":"none"; return; }
+  if(t.id==="f-kundeId"){ $("#einmal-slot").style.display=t.value?"none":"grid"; return; }
+  if(t.classList.contains("f-beleg")){ const files=[...t.files]; t.value=""; addFiles(files); return; }
+  if(t.id==="f-logo"){ const f=t.files[0]; t.value=""; if(f) logoLaden(f); return; }
+  if(t.classList.contains("p-art")){ const a=artikelById(t.value); const r=t.closest(".posrow"); if(a&&r){ r.querySelector(".p-text").value=a.name; r.querySelector(".p-einh").value=a.einheit||""; r.querySelector(".p-preis").value=fmtEin(a.preis); const u=r.querySelector(".p-ust"); if(u) u.value=String(a.ust??10); if(!r.querySelector(".p-menge").value) r.querySelector(".p-menge").value="1"; r.querySelector(".p-menge").select(); } posSumme(); return; }
+  if(t.classList.contains("p-ust")) posSumme();
+}
+function bizInput(ev){
+  const t=ev.target;
+  if(t.closest?.(".posrow")){ posSumme(); return; }
+  if(t.id==="aq"){ state.aQ=t.value; const pos=t.selectionStart; render(); const el=$("#aq"); if(el){ el.focus(); try{ el.setSelectionRange(pos,pos); }catch(e){} } }
+}
+function bizSubmit(ctx, d, ev){
+  const {kind, rec} = ctx;
+  if(kind==="buchung"){
+    const betrag=num(d.betrag); if(betrag==null || betrag<=0){ toast("Bitte einen Betrag eingeben."); $("#f-betrag").focus(); return true; }
+    if(!d.datum){ toast("Bitte ein Datum wählen."); return true; }
+    if(ctx.uploading){ toast("Dateien werden noch gespeichert …"); return true; }
+    const body={...rec, art:d.art||"ausgabe", datum:d.datum, betrag:r2(betrag), kategorie:d.kategorie||"", zahlung:d.zahlung||"bar", text:d.text||"", dateien:[...ctx.dateien]};
+    if(ustAn()) body.ust=+(d.ust||0);
+    if(!rec.nr || String(rec.datum).slice(0,4)!==d.datum.slice(0,4)) body.nr=nextBNr(d.datum);
+    const weg=removedFiles(rec,ctx); closeModal(false);
+    busy(async()=>{ await store.save("buchungen",body); if(weg.length) dropFotos(weg);
+      if(rec.rechnungId){ const doc=docById(rec.rechnungId); if(doc && (doc.bezahlt!==body.datum || doc.zahlung!==body.zahlung)) await store.save("verkaeufe",{...doc, bezahlt:body.datum, zahlung:body.zahlung}); }
+      toast("Buchung gespeichert"); });
+    return true;
+  }
+  if(kind==="ablage"){
+    if(ctx.uploading){ toast("Dateien werden noch gespeichert …"); return true; }
+    if(!d.titel && !ctx.dateien.length){ toast("Bitte eine Bezeichnung oder Datei angeben."); return true; }
+    const body={...rec, datum:d.datum||todayISO(), art:d.art||"Sonstiges", titel:d.titel||"", lieferant:d.lieferant||"", notiz:d.notiz||"", dateien:[...ctx.dateien]};
+    const weg=removedFiles(rec,ctx); closeModal(false);
+    busy(async()=>{ await store.save("ablage",body); if(weg.length) dropFotos(weg); state.tab="kassa"; state.kSub="ablage"; render(); toast("Dokument abgelegt"); });
+    return true;
+  }
+  if(kind==="kanfang"){ const v=num(d.anfang)||0; const f=firma(); closeModal(false);
+    busy(async()=>{ await store.save("einstellungen",{...f, id:"firma", kassaAnfang:{...(f.kassaAnfang||{}), [SZ()]:r2(v)}}); toast("Anfangsbestand gespeichert"); }); return true; }
+  if(kind==="artikel"){
+    if(!d.name){ toast("Bitte eine Bezeichnung eingeben."); $("#f-name").focus(); return true; }
+    const body={...rec, name:d.name, nr:d.nr||"", einheit:d.einheit||"Stk", preis:num(d.preis), mindest:d.mindest||"", notiz:d.notiz||""};
+    if(ustAn()) body.ust=+(d.ust||0);
+    if(rec.id){ if(d.aus) body.aus=true; else delete body.aus; }
+    const anfang=num(d.anfang); closeModal(false);
+    busy(async()=>{ const id=await store.save("artikel",body); if(!rec.id && anfang) await store.save("lagerbew",{datum:todayISO(), artikelId:id, art:"zugang", menge:anfang, text:"Anfangsbestand"}); toast("Artikel gespeichert"); });
+    return true;
+  }
+  if(kind==="bew"){
+    const a=artikelById(d.artikelId); const m=num(d.menge);
+    if(!a){ toast("Bitte einen Artikel wählen."); return true; }
+    if(m==null || (d.art!=="inventur" && m<=0)){ toast("Bitte eine Menge eingeben."); $("#f-menge").focus(); return true; }
+    const art=d.art||"zugang"; const menge = art==="zugang"?m : art==="abgang"?-m : r2(m-bestand(a.id));
+    if(art==="inventur" && !menge){ closeModal(false); toast("Der Bestand stimmt schon."); return true; }
+    const datum=d.datum||todayISO(); closeModal(false);
+    busy(async()=>{ await store.save("lagerbew",{datum, artikelId:a.id, art, menge, text:d.text||(art==="inventur"?`Inventur: gezählt ${fmtNum(m,2)}`:"")});
+      if(art==="zugang" && d.kauf && num(d.kbetrag)) await store.save("buchungen",{art:"ausgabe", datum, betrag:r2(num(d.kbetrag)), zahlung:d.kzahlung||"bank", kategorie:d.kkat||"Sonstiges", text:`${a.name}: ${fmtNum(m,2)} ${a.einheit||""}${d.text?" · "+d.text:""}`, nr:nextBNr(datum), dateien:[]});
+      toast(`${a.name}: Bestand jetzt ${fmtNum(bestand(a.id),2)} ${a.einheit||""}${d.kauf&&num(d.kbetrag)?" · Ausgabe im Kassabuch":""}`); });
+    return true;
+  }
+  if(kind==="kunde"){
+    if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return true; }
+    const body={...rec}; for(const k of ["name","zusatz","strasse","plz","ort","land","uid","tel","email","notiz"]) body[k]=d[k]||"";
+    closeModal(false); busy(async()=>{ await store.save("kunden",body); toast("Kunde gespeichert"); }); return true;
+  }
+  if(kind==="firma"){
+    if(!d.name){ toast("Bitte den Namen der Imkerei eingeben."); $("#f-name").focus(); return true; }
+    const body={...firma(), id:"firma"}; for(const k of ["name","inhaber","tel","strasse","plz","ort","email","web","uid","lfbis","iban","bic","bank","ziel","ust","hinweis","preR","preL","fuss"]) body[k]=d[k]||"";
+    if(body.iban) body.iban=body.iban.replace(/\s+/g,"").toUpperCase().replace(/(.{4})(?=.)/g,"$1 ");
+    if(ctx.logo){ body.logo=ctx.logo.d; body.logoW=ctx.logo.w; body.logoH=ctx.logo.h; } else { delete body.logo; delete body.logoW; delete body.logoH; }
+    closeModal(false); busy(async()=>{ await store.save("einstellungen",body); toast("Firmendaten gespeichert"); }); return true;
+  }
+  if(kind==="doc"){
+    const pos=readPos().filter(p=>p.text||p.artikelId||p.menge!=null||p.preis!=null).map(p=>{ const a=artikelById(p.artikelId); const o={...p, text:p.text||a?.name||"", einheit:p.einheit||(a?.einheit||"")}; if(!o.artikelId) delete o.artikelId; return o; });
+    if(!pos.length){ toast("Bitte mindestens eine Position eintragen."); return true; }
+    if(pos.some(p=>p.artikelId && p.menge==null)){ toast("Bitte bei jedem Artikel eine Menge eintragen."); return true; }
+    if(!d.nr){ toast("Bitte eine Nummer eingeben."); return true; }
+    if(state.verkaeufe.some(x=>x.typ===rec.typ && x.nr===d.nr && x.id!==rec.id)){ toast(`Die Nummer ${d.nr} gibt es schon.`); $("#f-nr").focus(); return true; }
+    const k=d.kundeId?kundeById(d.kundeId):null;
+    const kunde = k ? {name:k.name, adr:kundeAdr(k).slice(1)} : {name:d.kname||"", adr:d.kadr?d.kadr.split(/\s*,\s*/).filter(Boolean):[]};
+    const body={...rec, typ:rec.typ, nr:d.nr, datum:d.datum||todayISO(), kundeId:k?k.id:"", kunde, positionen:pos, notiz:d.notiz||""};
+    if(rec.typ==="rechnung"){ body.leistung=d.leistung||""; body.ziel=d.ziel??""; body.bezahlt = d.bez ? (d.bezahlt||todayISO()) : null; body.zahlung=d.zahlung||"bar"; }
+    const pdf = ev.submitter?.value==="pdf";
+    if(pdf) pdfAusgeben(body, teilenGeraet());
+    closeModal(false);
+    busy(async()=>{
+      const id=await store.save("verkaeufe",body);
+      for(const l of (body.lsIds||[]).map(docById).filter(Boolean)) if(l.rechnungId!==id) await store.save("verkaeufe",{...l, rechnungId:id});
+      await syncBuchung(docById(id));
+      const neg = lagertLager(body) ? [...new Set(pos.map(p=>p.artikelId).filter(Boolean))].map(artikelById).filter(a=>a && bestand(a.id)<0) : [];
+      state.tab="verkauf"; state.vSub=body.typ; render();
+      toast(neg.length ? `Gespeichert. Achtung, zu wenig im Lager: ${neg.map(a=>a.name).join(", ")}` : `${DOC_NAME[body.typ]} ${body.nr} gespeichert`);
+    });
+    return true;
+  }
+  return false;
+}
+
+// ---------- Verkäufer-Zugang (über ein Google Apps Script des Admins) ----------
+const VK_KEY = "stockkarte-vk";
+let VK = null;   // gesetzt, wenn dieses Gerät im Verkäufermodus läuft: {u, k}
+const b64e = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")), c=>c.charCodeAt(0)));
+function vkParse(text){ const m=/[#&]vk=([A-Za-z0-9_-]+)/.exec(String(text||"")); if(!m) return null; try{ const o=JSON.parse(b64d(m[1])); return o && o.u && o.k ? {u:o.u, k:o.k} : null; }catch(e){ return null; } }
+function vkBoot(){
+  const neu = vkParse(location.hash);
+  if(neu){ try{ localStorage.setItem(VK_KEY, JSON.stringify(neu)); }catch(e){} return neu; }
+  try{ return JSON.parse(localStorage.getItem(VK_KEY)||"null"); }catch(e){ return null; }
+}
+async function gas(url, body){
+  const r = await fetch(url, {method:"POST", body:JSON.stringify(body), headers:{"Content-Type":"text/plain;charset=utf-8"}, redirect:"follow"});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  let j; try{ j = await r.json(); }catch(e){ throw new Error("Antwort ist kein JSON. Ist die Web-App für „Jeder“ freigegeben?"); }
+  if(!j.ok){ const e=new Error(j.fehler||"Fehler"); e.code=j.code||"server"; throw e; }
+  return j;
+}
+const hashStr = s => { let h=5381; for(let i=0;i<s.length;i++) h=((h*33)^s.charCodeAt(i))>>>0; return h.toString(36)+":"+s.length; };
+
+// --- Admin-Seite ---
+const vkCfg = () => state.einstellungen.find(x=>x.id==="vk") || {};
+const vkStatusVon = d => d.storniert ? "storniert" : d.typ==="lieferschein" ? (d.rechnungId?"verrechnet":"offen") : d.bezahlt ? "bezahlt" : "offen";
+const VKA = {
+  busy:false, msg:"", timer:null, gestartet:false,
+  meta(){ try{ return JSON.parse(localStorage.getItem("stockkarte-vk-admin")||"{}"); }catch(e){ return {}; } },
+  upd(fn){ const m=this.meta(); fn(m); try{ localStorage.setItem("stockkarte-vk-admin", JSON.stringify(m)); }catch(e){} },
+  aktiv(){ const c=vkCfg(); return !!(c.url && c.admin); },
+  katalog(){ const f={...firma()}; delete f.kassaAnfang; delete f.geaendert; delete f.id;
+    return {artikel: sortArtikel().filter(a=>!a.aus).map(a=>({id:a.id, name:a.name, nr:a.nr||"", einheit:a.einheit||"", preis:num(a.preis), ust:a.ust??10})), firma:f,
+      verkaeufer:(vkCfg().verkaeufer||[]).map(v=>({id:v.id, name:v.name, kz:v.kz, key:v.key, aktiv:v.aktiv!==false}))}; },
+  queue(doc){
+    if(!doc?.verkaeuferId || VK) return; const s=vkStatusVon(doc);
+    this.upd(m=>{ m.pushed ||= {}; m.pending ||= {}; if(m.pushed[doc.id]===s) delete m.pending[doc.id]; else m.pending[doc.id]=s; });
+    clearTimeout(this.timer); this.timer=setTimeout(()=>this.run(), 1500);
+  },
+  start(){ if(this.gestartet) return; this.gestartet=true;
+    setInterval(()=>{ if(document.visibilityState==="visible") this.run(); }, 180000);
+    document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") this.run(); });
+    window.addEventListener("online", ()=>this.run());
+    this.run(); },
+  async run(laut){
+    if(!this.aktiv() || VK) return; if(this.busy){ this.again=true; return; }
+    if(!navigator.onLine){ this.msg="Offline – wird später abgerufen."; return; }
+    this.busy=true; const c=vkCfg(); let neu=0;
+    try{
+      const k=this.katalog(); const sig=hashStr(JSON.stringify(k));
+      if(this.meta().pubSig!==sig){ await gas(c.url, {admin:c.admin, action:"publish", ...k}); this.upd(m=>m.pubSig=sig); }
+      const pend = Object.entries(this.meta().pending||{});
+      if(pend.length){ await gas(c.url, {admin:c.admin, action:"status", updates:pend.map(([id,status])=>({id,status}))});
+        this.upd(m=>{ m.pushed ||= {}; for(const [id,s] of pend){ m.pushed[id]=s; if(m.pending?.[id]===s) delete m.pending[id]; } }); }
+      const r = await gas(c.url, {admin:c.admin, action:"pull", since:this.meta().since||""});
+      for(const s of r.verkaeufe||[]){ if(!s.id || docById(s.id) || Sync.tombs?.verkaeufe?.[s.id]) continue; await vkImport(s); neu++; }
+      this.upd(m=>{ m.since=r.jetzt; m.last=new Date().toISOString(); });
+      this.msg="";
+      if(neu) toast(`${neu===1?"1 Verkauf":neu+" Verkäufe"} von Verkäufern übernommen`); else if(laut) toast("Abgerufen, nichts Neues.");
+    }catch(e){ this.msg = e.code==="admin" ? "Der Admin-Schlüssel stimmt nicht." : "Schnittstelle nicht erreichbar: "+errText(e); if(laut) toast(this.msg); }
+    finally{ this.busy=false; if(state.tab==="verkauf" && state.vSub==="vk" && !modalCtx) render(); if(this.again){ this.again=false; setTimeout(()=>this.run(),500); } }
+  }
+};
+async function vkImport(s){
+  const R = s.typ!=="lieferschein";
+  const doc = {id:s.id, typ:R?"rechnung":"lieferschein", nr:s.nr||"", datum:s.datum||todayISO(), kundeId:"", kunde:s.kunde||{name:"",adr:[]},
+    positionen:Array.isArray(s.positionen)?s.positionen:[], notiz:s.notiz||"", verkaeuferId:s.verkaeuferId||"", verkaeufer:s.verkaeufer||""};
+  if(R){ doc.bezahlt = s.zahlung==="bar" ? doc.datum : null; doc.zahlung = s.zahlung==="bar"?"bar":"bank"; doc.ziel = s.ziel??""; doc.leistung=""; }
+  if(s.status==="storniert") doc.storniert=todayISO();
+  if(s.status==="bezahlt" && R && !doc.bezahlt){ doc.bezahlt=doc.datum; }
+  VKA.upd(m=>{ (m.pushed ||= {})[doc.id] = vkStatusVon(doc); });
+  await store.save("verkaeufe", doc);
+  await syncBuchung(docById(doc.id));
+}
+function vkLink(v){ const c=vkCfg(); return Sync.redirectUri()+"#vk="+b64e(JSON.stringify({u:c.url, k:v.key})); }
+function viewVk(){
+  const c=vkCfg(); const m=VKA.meta();
+  if(!VKA.aktiv()) return `<div class="panel"><h3 style="margin:0">Verkäufer-Zugang einrichten</h3>
+    <p class="sub" style="margin:0;max-width:70ch">Helfer, die Honig verkaufen, bekommen einen eigenen Link. Damit sehen sie nur Artikel und Preise und tragen Verkäufe ein, auch mit Rechnung oder Lieferschein als PDF. Kassa, Lager und alles andere bleiben bei dir. Ihre Verkäufe landen automatisch hier, im Lager und im Kassabuch.</p>
+    <p class="sub" style="margin:0;max-width:70ch">Dafür braucht es einmalig eine kleine Schnittstelle in deinem Google-Konto (ca. 10 Minuten). Die Schritte stehen in der ANLEITUNG.txt unter „VERKÄUFER-ZUGANG“, das Skript liegt als <strong>verkauf-schnittstelle.gs</strong> bei.</p>
+    <div class="row"><button class="btn primary" data-act="vk-setup">Schnittstelle eintragen</button></div></div>`;
+  const vs=(c.verkaeufer||[]).slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
+  const stat = v => { const l=state.verkaeufe.filter(d=>d.verkaeuferId===v.id && !d.storniert && inSZ(d.datum)); return {n:l.length, sum:l.filter(d=>d.typ==="rechnung").reduce((a,d)=>a+docSumme(d).brutto,0)}; };
+  return `<div class="status" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${VKA.msg?`<span style="color:var(--bad)">${esc(VKA.msg)}</span>`:`Schnittstelle verbunden. Zuletzt abgerufen: ${m.last?esc(new Date(m.last).toLocaleString("de-AT")):"noch nie"}.`}</span><span class="spacer"></span><button class="btn" data-act="vk-pull">Jetzt abrufen</button><button class="btn ghost" data-act="vk-setup">Schnittstelle ändern</button></div>
+  <div class="row"><p class="sub" style="margin:0;max-width:65ch">Der Link ist der Schlüssel: Wer ihn hat, kann Verkäufe eintragen. Schick ihn nur an die Person selbst. Hilft jemand nicht mehr, sperre den Zugang.</p><span class="spacer"></span><button class="btn primary" data-act="vk-new">+ Verkäufer</button></div>
+  ${vs.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Name</th><th>Kürzel</th><th>Status</th><th class="num">Belege ${SZ()}</th><th class="num">Umsatz ${SZ()}</th><th></th></tr></thead><tbody>
+  ${vs.map(v=>{ const s=stat(v); return `<tr data-act="vk-edit" data-id="${esc(v.id)}" tabindex="0"><td>${esc(v.name)}</td><td>${esc(v.kz)}</td><td><span class="chip ${v.aktiv===false?"bad":"ok"}">${v.aktiv===false?"gesperrt":"aktiv"}</span></td><td class="num">${s.n}</td><td class="num">${eur(s.sum)}</td><td><button class="btn" style="padding:3px 9px;font-size:.8rem" data-act="vk-share" data-id="${esc(v.id)}">Link senden</button></td></tr>`; }).join("")}
+  </tbody></table></div>`:`<div class="empty"><p>Noch keine Verkäufer. Lege jede Person an, die für dich verkauft. Jede bekommt einen eigenen Link und ein Kürzel für ihre Belegnummern, z. B. R-2026-A-001.</p><button class="btn primary" data-act="vk-new">+ Erster Verkäufer</button></div>`}`;
+}
+function vkSetupModal(){
+  const c=vkCfg();
+  openModal(`<div class="row"><h2>Schnittstelle</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Beides bekommst du beim Einrichten des Google-Skripts (ANLEITUNG.txt, „VERKÄUFER-ZUGANG“).</p>
+    <div class="fields">
+      ${F("Web-App-URL",inp("url",c.url,'placeholder="https://script.google.com/macros/s/…/exec" required'),"full")}
+      ${F("Admin-Schlüssel",inp("admin",c.admin,'autocomplete="off" required'),"full")}
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Verbinden</button></div>`,{kind:"vksetup", rec:c});
+}
+function vkSellerModal(v){
+  const isNew=!v.id;
+  openModal(`<div class="row"><h2>${isNew?"Verkäufer anlegen":"Verkäufer"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="fields">
+      ${F("Name",inp("name",v.name,'required placeholder="z. B. Anna"'))}
+      ${F("Kürzel für Belegnummern",inp("kz",v.kz,'required maxlength="3" placeholder="z. B. A" style="text-transform:uppercase"')+`<span class="hint">1–3 Buchstaben. Ergibt Nummern wie R-${year}-${esc(v.kz||"A")}-001.</span>`)}
+      ${!isNew?F("Zugang",seg("aktiv",[["ja","aktiv"],["nein","gesperrt"]],v.aktiv===false?"nein":"ja"),"full"):""}
+    </div>
+    ${!isNew?`<div class="field"><span class="lab">Persönlicher Link</span><div class="codebox">${esc(vkLink(v))}</div><div class="row"><button class="btn" type="button" data-act="vk-share" data-id="${esc(v.id)}">Link senden / kopieren</button><button class="btn ghost" type="button" data-act="vk-rekey" data-id="${esc(v.id)}">Neuen Link erzeugen</button></div><span class="hint">„Neuen Link erzeugen“ macht den alten Link ungültig, z. B. wenn ein Handy verloren ging.</span></div>`:""}
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="vk-del">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"vkseller", rec:v});
+}
+const vkNeuKey = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), b=>NFC_ALPHA[b%NFC_ALPHA.length]).join("");
+async function vkSaveCfg(c){ await store.save("einstellungen", {...c, id:"vk"}); VKA.start(); VKA.run(); }
+function vkShare(v){
+  const link=vkLink(v);
+  if(navigator.share && matchMedia("(pointer:coarse)").matches){ navigator.share({title:"Stockkarte – Verkauf", text:`Hallo ${v.name}, hier ist dein Zugang zum Honigverkauf. Link in Safari bzw. Chrome öffnen und dann zum Home-Bildschirm hinzufügen:`, url:link}).catch(()=>{}); return; }
+  if(!navigator.clipboard){ toast("Kopieren nicht möglich – Link im Verkäufer-Fenster lang drücken."); return; }
+  navigator.clipboard.writeText(link).then(()=>toast(`Link für ${v.name} kopiert – per Mail oder Messenger schicken.`), ()=>toast("Kopieren nicht möglich."));
+}
+
+// --- Verkäufermodus (auf dem Handy des Verkäufers) ---
+const VKS = {
+  d:{}, queue:[], busy:false, st:"", msg:"", gesperrt:false,
+  load(){ try{ this.d=JSON.parse(localStorage.getItem("stockkarte-vk-daten")||"{}"); }catch(e){ this.d={}; } try{ this.queue=JSON.parse(localStorage.getItem("stockkarte-vk-queue")||"[]"); }catch(e){ this.queue=[]; } this.apply(); },
+  save(){ try{ localStorage.setItem("stockkarte-vk-daten", JSON.stringify(this.d)); localStorage.setItem("stockkarte-vk-queue", JSON.stringify(this.queue)); }catch(e){} },
+  apply(){ state.artikel = this.d.artikel||[]; state.einstellungen = [{...(this.d.firma||{}), id:"firma"}]; state.kunden=[]; state.verkaeufe=[]; },
+  pill(){ const el=$("#syncpill"); if(!el) return; const n=this.queue.length;
+    const [c,t] = this.busy?["busy","Senden …"] : this.gesperrt?["bad","Gesperrt"] : n?["warn",`${n} nicht gesendet`] : this.st==="offline"?["warn","Offline"] : this.st==="fehler"?["bad","Fehler"] : this.d.ich?["ok","Gesendet ✓"]:["",""];
+    el.className="syncpill "+c; el.textContent=t||"Verbinden"; el.title=this.msg||""; },
+  async sync(){
+    if(this.busy) return; if(!navigator.onLine){ this.st="offline"; this.pill(); vkRender(); return; }
+    this.busy=true; this.pill();
+    try{
+      if(this.queue.length){ const r=await gas(VK.u, {key:VK.k, action:"send", verkaeufe:this.queue}); const ok=new Set(r.ids||[]); this.queue=this.queue.filter(x=>!ok.has(x.id)); this.save(); }
+      const r=await gas(VK.u, {key:VK.k, action:"init"});
+      this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], stand:new Date().toISOString()}; this.save(); this.apply();
+      this.st="ok"; this.msg=""; this.gesperrt=false;
+    }catch(e){
+      if(e.code==="gesperrt"||e.code==="key"){ this.gesperrt=true; this.st="fehler"; this.msg=e.message; }
+      else if(!navigator.onLine || e instanceof TypeError){ this.st="offline"; this.msg="Keine Verbindung – deine Verkäufe sind gespeichert und werden automatisch gesendet."; }
+      else { this.st="fehler"; this.msg="Senden fehlgeschlagen: "+errText(e); }
+    }finally{ this.busy=false; this.pill(); if(!modalCtx) vkRender(); }
+  }
+};
+function vkStart(){
+  document.body.classList.add("vkmode");
+  document.querySelector('link[rel="manifest"]')?.remove();   // iPhone: Home-Bildschirm merkt sich so den Link samt Zugang
+  if(!vkParse(location.hash)) history.replaceState(null,"",location.pathname+location.search+"#vk="+b64e(JSON.stringify(VK)));
+  state.loaded=true; VKS.load(); vkRender(); VKS.pill(); VKS.sync();
+  window.addEventListener("online", ()=>VKS.sync());
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") VKS.sync(); });
+  setInterval(()=>{ if(document.visibilityState==="visible") VKS.sync(); }, 120000);
+}
+function vkListe(){ const q=new Set(VKS.queue.map(x=>x.id)); return [...VKS.queue.map(x=>({...x, status:"wartet"})), ...(VKS.d.verkaeufe||[]).filter(x=>!q.has(x.id))].sort((a,b)=>(b.datum||"").localeCompare(a.datum||"") || (b.nr||"").localeCompare(a.nr||"","de",{numeric:true})); }
+function vkRender(){
+  $("#fab").textContent="+ Verkauf"; $("#fab").style.display = VKS.d.ich && !VKS.gesperrt ? "" : "none";
+  const f=VKS.d.firma||{}; const v=$("#view");
+  let h = VKS.msg ? `<div class="status ${VKS.gesperrt||VKS.st==="fehler"?"warn":""}">${esc(VKS.msg)}</div>` : "";
+  if(!VKS.d.ich){ v.innerHTML = h + `<div class="empty"><p>${VKS.gesperrt?"Ohne gültigen Zugang kannst du keine Verkäufe eintragen.":VKS.busy||!VKS.msg?"Verbinde mit der Imkerei …":"Noch keine Verbindung. Sobald das Handy Netz hat, geht's los."}</p><div class="row"><button class="btn" data-act="vk-sync">Erneut versuchen</button><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div></div>`; return; }
+  const list=vkListe(); const jahr=list.filter(x=>String(x.datum).startsWith(year) && x.status!=="storniert" && x.typ==="rechnung");
+  h += `<div class="row"><div><h2 style="margin:0">Verkauf für ${esc(f.name||"die Imkerei")}</h2><div class="sub">angemeldet als ${esc(VKS.d.ich.name)} · Kürzel ${esc(VKS.d.ich.kz)}</div></div><span class="spacer"></span><button class="btn primary" data-act="vk-neu" ${VKS.gesperrt?"disabled":""}>+ Verkauf</button></div>
+  <div class="season"><span><b>${jahr.length}</b>Rechnungen ${year}</span><span><b>${eur(jahr.reduce((a,x)=>a+(num(x.betrag)??docSumme(x).brutto),0))}</b>verkauft</span>${VKS.queue.length?`<span><b style="color:var(--warn)">${VKS.queue.length}</b>noch nicht gesendet</span>`:""}</div>
+  ${list.length?`<div class="tablebox"><table class="zb" style="min-width:0"><thead><tr><th>Nr</th><th>Datum</th><th>Kunde</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>
+  ${list.map(x=>{ const c={wartet:"warn",offen:"warn",bezahlt:"ok",verrechnet:"ok",storniert:"mut"}[x.status]||"mut"; return `<tr data-act="vk-view" data-id="${esc(x.id)}" tabindex="0"><td class="num">${esc(x.nr)}<div class="sub">${x.typ==="lieferschein"?"Lieferschein":"Rechnung"}</div></td><td>${fmtDate(x.datum)}</td><td>${esc(x.kunde?.name||"Barverkauf")}</td><td class="num">${eur(docSumme(x).brutto)}</td><td><span class="chip ${c}">${x.status==="wartet"?"wird gesendet":esc(x.status)}</span></td></tr>`; }).join("")}
+  </tbody></table></div>`:`<div class="empty"><p>Noch keine Verkäufe. Tippe auf „+ Verkauf“, wähle die Artikel, und gib dem Kunden auf Wunsch die Rechnung als PDF.</p></div>`}
+  <div class="row"><span class="sub">Du siehst nur deine eigenen Verkäufe. Fehler? Bitte beim Imker melden, er kann stornieren.</span><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`;
+  v.innerHTML=h;
+}
+function vkNextNr(typ, datum){
+  const f=firma(); const pre = typ==="rechnung" ? (f.preR||"R") : (f.preL||"LS"); const head=`${pre}-${String(datum||todayISO()).slice(0,4)}-${VKS.d.ich?.kz||"X"}-`;
+  let max=0; for(const x of vkListe()) if(String(x.nr||"").startsWith(head)){ const n=parseInt(x.nr.slice(head.length),10); if(n>max) max=n; }
+  return head+String(max+1).padStart(3,"0");
+}
+const vkBelegDoc = x => ({...x, kundeId:"", bezahlt: x.typ==="rechnung" && (x.zahlung==="bar") ? x.datum : null});
+function vkViewModal(x){
+  const s=docSumme(x);
+  openModal(`<div class="row"><h2>${x.typ==="lieferschein"?"Lieferschein":"Rechnung"} ${esc(x.nr)}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="sub">${fmtDate(x.datum)} · ${esc(x.kunde?.name||"Barverkauf")} · ${x.typ==="rechnung"?(x.zahlung==="bar"?"bar bezahlt":"Überweisung"):""} · Status: ${esc(x.status==="wartet"?"wird gesendet":x.status)}</div>
+    <div class="evlog">${(x.positionen||[]).map(p=>`<div><span>${fmtNum(p.menge,3)} ${esc(p.einheit||"")}</span><span>${esc(p.text||"")}</span><span class="spacer"></span><span style="font-family:var(--f-mono)">${p.preis!=null?eur(r2((num(p.menge)||0)*(num(p.preis)||0))):""}</span></div>`).join("")}</div>
+    <div class="row"><strong>Summe ${eur(s.brutto)}</strong></div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Schließen</button><button class="btn primary" type="button" data-act="vk-pdf" data-id="${esc(x.id)}">PDF</button></div>`,{kind:"vkview", rec:x});
+}
+function vkSubmit(ctx, d, ev){
+  const typ = d.vktyp==="lieferschein" ? "lieferschein" : "rechnung";
+  const pos=readPos().filter(p=>p.text||p.artikelId||p.menge!=null||p.preis!=null).map(p=>{ const a=artikelById(p.artikelId); const o={...p, text:p.text||a?.name||"", einheit:p.einheit||(a?.einheit||"")}; if(!o.artikelId) delete o.artikelId; return o; });
+  if(!pos.length){ toast("Bitte mindestens eine Position eintragen."); return true; }
+  if(pos.some(p=>p.menge==null)){ toast("Bitte bei jeder Position eine Menge eintragen."); return true; }
+  const datum=d.datum||todayISO();
+  const sale={id:uid(), typ, nr:vkNextNr(typ, datum), datum, kunde:{name:d.kname||"", adr:d.kadr?d.kadr.split(/\s*,\s*/).filter(Boolean):[]}, positionen:pos, notiz:d.notiz||"",
+    zahlung: typ==="rechnung" ? (d.zahlung==="bank"?"bank":"bar") : "", ziel: firma().ziel||"14", betrag: docSumme({positionen:pos}).brutto, erstellt:new Date().toISOString()};
+  if(ev.submitter?.value==="pdf") pdfAusgeben(vkBelegDoc(sale), teilenGeraet());
+  VKS.queue.push(sale); VKS.save(); closeModal(false); vkRender(); VKS.pill();
+  toast(`${typ==="rechnung"?"Rechnung":"Lieferschein"} ${sale.nr} gespeichert`); VKS.sync();
+  return true;
+}
+function vkClick(act, id){
+  switch(act){
+    // Admin
+    case "vk-setup": vkSetupModal(); return true;
+    case "vk-pull": VKA.run(true); return true;
+    case "vk-new": vkSellerModal({}); return true;
+    case "vk-edit": { const v=(vkCfg().verkaeufer||[]).find(x=>x.id===id); if(v) vkSellerModal({...v}); return true; }
+    case "vk-share": { const v=(vkCfg().verkaeufer||[]).find(x=>x.id===id); if(v) vkShare(v); return true; }
+    case "vk-rekey": { const c=vkCfg(); const vs=(c.verkaeufer||[]).map(x=>x.id===id?{...x, key:vkNeuKey()}:x); closeModal(false); busy(async()=>{ await vkSaveCfg({...c, verkaeufer:vs}); const v=vs.find(x=>x.id===id); vkSellerModal({...v}); toast("Neuer Link erzeugt. Der alte gilt nicht mehr."); }); return true; }
+    case "vk-del": $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Verkäufer löschen? Der Link funktioniert dann nicht mehr. Seine bisherigen Verkäufe bleiben erhalten. Zum vorübergehenden Sperren reicht „gesperrt“.</span><div class="row"><button class="btn danger" type="button" data-act="vk-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true;
+    case "vk-do-del": { const c=vkCfg(); const rid=modalCtx.rec.id; closeModal(false); busy(async()=>{ await vkSaveCfg({...c, verkaeufer:(c.verkaeufer||[]).filter(x=>x.id!==rid)}); toast("Verkäufer gelöscht"); }); return true; }
+    case "vk-link-paste": { const v=vkParse($("#vk-paste")?.value); if(!v){ toast("Das ist kein gültiger Verkäufer-Link."); return true; } localStorage.setItem(VK_KEY, JSON.stringify(v)); location.replace(location.pathname+"#vk="+b64e(JSON.stringify(v))); location.reload(); return true; }
+    // Verkäufer
+    case "vk-sync": VKS.sync(); return true;
+    case "vk-neu": if(!VK) return false; docModal({typ:"rechnung"}); return true;
+    case "vk-view": { const x=vkListe().find(y=>y.id===id); if(x) vkViewModal(x); return true; }
+    case "vk-pdf": { const x=vkListe().find(y=>y.id===id); if(x) pdfAusgeben(vkBelegDoc(x), teilenGeraet()); return true; }
+    case "vk-exit": {
+      if(VKS.queue.length && !confirm(`${VKS.queue.length} Verkäufe sind noch nicht gesendet und gehen verloren. Trotzdem beenden?`)) return true;
+      if(!VKS.queue.length && !confirm("Verkäufermodus auf diesem Gerät beenden? Du brauchst dann wieder den Link.")) return true;
+      for(const k of [VK_KEY,"stockkarte-vk-daten","stockkarte-vk-queue"]) localStorage.removeItem(k);
+      location.replace(location.pathname); return true; }
+  }
+  return false;
+}
+function vkSubmitAdmin(ctx, d){
+  if(ctx.kind==="vksetup"){
+    const url=(d.url||"").trim(), admin=(d.admin||"").trim();
+    if(!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url)){ toast("Die URL beginnt mit https://script.google.com/macros/s/ und endet auf /exec"); $("#f-url").focus(); return true; }
+    if(!admin){ toast("Bitte den Admin-Schlüssel eintragen."); return true; }
+    const btn=$('#sheet button[type=submit]'); btn.disabled=true; btn.textContent="Prüfe …";
+    gas(url,{admin, action:"ping"}).then(()=>{ closeModal(false); VKA.upd(m=>{ delete m.pubSig; delete m.since; }); busy(async()=>{ await vkSaveCfg({...vkCfg(), url, admin}); toast("Schnittstelle verbunden ✓"); }); })
+      .catch(e=>{ btn.disabled=false; btn.textContent="Verbinden"; toast(e.code==="admin"?"Der Admin-Schlüssel stimmt nicht.":"Keine Verbindung: "+errText(e)); });
+    return true;
+  }
+  if(ctx.kind==="vkseller"){
+    const name=d.name, kz=(d.kz||"").toUpperCase().replace(/[^A-ZÄÖÜ]/g,"");
+    if(!name){ toast("Bitte einen Namen eingeben."); return true; }
+    if(!kz){ toast("Bitte ein Kürzel aus Buchstaben eingeben."); $("#f-kz").focus(); return true; }
+    const c=vkCfg(); const vs=c.verkaeufer||[];
+    if(vs.some(x=>x.kz===kz && x.id!==ctx.rec.id)){ toast(`Das Kürzel ${kz} hat schon jemand.`); return true; }
+    const v={...ctx.rec, name, kz, aktiv:d.aktiv!=="nein"}; if(!v.id){ v.id=uid(); v.key=vkNeuKey(); }
+    closeModal(false);
+    busy(async()=>{ await vkSaveCfg({...c, verkaeufer:[...vs.filter(x=>x.id!==v.id), v]}); toast(ctx.rec.id?"Gespeichert":`${name} angelegt – jetzt „Link senden“`); });
+    return true;
+  }
+  return false;
+}
+
 // ---------- Ereignisse ----------
 const busy = async (fn) => { try{ await fn(); }catch(e){ toast(e?.code==="quota_exceeded"?"Speicher voll. Alte Einträge löschen.":"Speichern fehlgeschlagen. Bitte erneut versuchen."); } };
 document.addEventListener("click", ev=>{
@@ -2078,7 +3003,7 @@ document.addEventListener("click", ev=>{
     case "filter": state.filter=id; render(); break;
     case "batch": newEntry(null,"behandlung",[]); break;
     case "saison-heute": state.saison=null; render(); break;
-    case "od-open": if(Sync.status==="login" && Sync.p===GD && Sync.connected()) GD.login(); else odModal(); break;
+    case "od-open": if(VK){ VKS.sync(); break; } if(Sync.status==="login" && Sync.p===GD && Sync.connected()) GD.login(); else odModal(); break;
     case "sync-prov": Sync.waehlen(id); odModal(); break;
     case "od-login": {
       if(Sync.p===GD){ const v=($("#f-gid")?.value||"").trim();
@@ -2172,6 +3097,7 @@ document.addEventListener("click", ev=>{
       const list=state.eintraege.filter(e=>e.typ==="ernte" && inSZ(e.datum)).sort((a,b)=>(a.datum||"").localeCompare(b.datum||""));
       saveCsv(`ernte-${SZ()}.csv`,[["Datum","Volk","Stand","Sorte","kg","Wassergehalt %","Notiz"],...list.map(e=>[fmtDate(e.datum),volkName(e.volkId),standName(e.standId,""),e.sorte,e.kg,e.wasser,e.notiz])]);
       break; }
+    default: if(!vkClick(act, id)) bizClick(act, id, t);
   }
 });
 document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>{ state.tab=b.dataset.tab; state.volkId=null; render(); }));
@@ -2194,7 +3120,10 @@ document.addEventListener("change", ev=>{
   if(ev.target.id==="f-zbserie" && modalCtx?.kind==="zbbulk"){ serieZbModal(ev.target.value); }
   if(ev.target.id==="vstand"){ state.vstand=ev.target.value; render(); }
   if(ev.target.id==="f-fotos"){ const files=[...ev.target.files]; ev.target.value=""; addPhotos(files); }
+  bizChange(ev);
 });
+document.addEventListener("input", bizInput);
+document.addEventListener("keydown", ev=>{ if(ev.key==="Enter" && ev.target.matches?.("tr[data-act]") && !ev.target.matches("[data-act=edit-queen]")) ev.target.click(); });
 document.addEventListener("input", ev=>{
   if(ev.target.id!=="zbq") return;
   state.zbQ = ev.target.value; const pos = ev.target.selectionStart; render();
@@ -2210,6 +3139,9 @@ document.addEventListener("keydown", ev=>{
 document.addEventListener("submit", ev=>{
   if(ev.target.id!=="sheet") return; ev.preventDefault();
   const ctx=modalCtx; const {kind,rec}=ctx; const d=formData();
+  if(VK && kind==="doc"){ vkSubmit(ctx, d, ev); return; }
+  if(vkSubmitAdmin(ctx, d)) return;
+  if(bizSubmit(ctx, d, ev)) return;
   if(kind==="volk"){
     if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return; }
     if(d.nfc){ d.nfc=d.nfc.toLowerCase(); const h=nfcFind(d.nfc); if(h && h.rec.id!==rec.id){ toast(`Dieser Aufkleber gehört schon zu „${nfcRecName(h)}“.`); $("#f-nfc").focus(); return; } }
@@ -2339,11 +3271,16 @@ function newEntry(vid, typ="durchsicht", volkIds){
   if(!active.length){ volkModal({}); toast("Lege zuerst ein Volk an."); return; }
   entryModal({volkIds: volkIds || [vid || state.volkId || active[0].id], typ});
 }
-$("#fab").addEventListener("click",()=>{ if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal(); else newEntry(); });
+$("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.d.ich && !VKS.gesperrt) docModal({typ:"rechnung"}); return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
+  else if(state.tab==="kassa" && !state.volkId) state.kSub==="ablage" ? ablageModal({}) : buchungModal({});
+  else if(state.tab==="lager" && !state.volkId) bewModal();
+  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
+  else newEntry(); });
 
 window.addEventListener("hashchange", ()=>{ if(state.loaded) nfcAufruf(); });
-render();
-store.init();
+VK = vkBoot();
+if(VK) vkStart();
+else { render(); store.init(); }
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>
