@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#c98a00">
 <meta name="description" content="Stockkarten, Varroa, Bestandsbuch, Königinnenzucht – läuft offline im Browser.">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -528,7 +527,7 @@ function volkCard(v){
 function viewVoelker(){
   const S = sortedStaende();
   const hasV = state.voelker.length>0;
-  let h = (!hasV && !S.length) ? `<div class="status" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Du verkaufst für eine Imkerei und hast einen Link bekommen? Hier einfügen:</span><input id="vk-paste" placeholder="https://…#vk=…" style="max-width:320px"><button class="btn" data-act="vk-link-paste">Als Verkäufer starten</button></div>` : "";
+  let h = (!hasV && !S.length) ? `<div class="panel" style="border-color:var(--accent)"><h3 style="margin:0">Du verkaufst Honig für eine Imkerei?</h3><p class="sub" style="margin:0">Kopiere den Link, den du bekommen hast (Link lang drücken → „Kopieren“), und tippe dann hier:</p><div class="row"><button class="btn primary" data-act="vk-clip">Link einfügen und starten</button></div><div class="row"><input id="vk-paste" placeholder="oder Link hier einfügen: https://…?vk=…" style="max-width:360px"><button class="btn" data-act="vk-link-paste">Starten</button></div></div>` : "";
   h += `<div class="row"><h2>Bienenstände</h2><span class="spacer"></span>
     ${state.voelker.some(v=>v.beispiel)||state.staende.some(s=>s.beispiel)?`<button class="btn ghost" data-act="clear-examples">Beispiele entfernen</button>`:""}
     ${hasV&&S.length?`<button class="btn" data-act="umzug">Umziehen / Wandern</button>`:""}
@@ -2795,9 +2794,9 @@ const VK_KEY = "stockkarte-vk";
 let VK = null;   // gesetzt, wenn dieses Gerät im Verkäufermodus läuft: {u, k}
 const b64e = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")), c=>c.charCodeAt(0)));
-function vkParse(text){ const m=/[#&]vk=([A-Za-z0-9_-]+)/.exec(String(text||"")); if(!m) return null; try{ const o=JSON.parse(b64d(m[1])); return o && o.u && o.k ? {u:o.u, k:o.k} : null; }catch(e){ return null; } }
+function vkParse(text){ const m=/[?#&]vk=([A-Za-z0-9_-]+)/.exec(String(text||"")); if(!m) return null; try{ const o=JSON.parse(b64d(m[1])); return o && o.u && o.k ? {u:o.u, k:o.k} : null; }catch(e){ return null; } }
 function vkBoot(){
-  const neu = vkParse(location.hash);
+  const neu = vkParse(location.search) || vkParse(location.hash);
   if(neu){ try{ localStorage.setItem(VK_KEY, JSON.stringify(neu)); }catch(e){} return neu; }
   try{ return JSON.parse(localStorage.getItem(VK_KEY)||"null"); }catch(e){ return null; }
 }
@@ -2862,7 +2861,7 @@ async function vkImport(s){
   await store.save("verkaeufe", doc);
   await syncBuchung(docById(doc.id));
 }
-function vkLink(v){ const c=vkCfg(); return Sync.redirectUri()+"#vk="+b64e(JSON.stringify({u:c.url, k:v.key})); }
+function vkLink(v){ const c=vkCfg(); return Sync.redirectUri()+"?vk="+b64e(JSON.stringify({u:c.url, k:v.key})); }
 function viewVk(){
   const c=vkCfg(); const m=VKA.meta();
   if(!VKA.aktiv()) return `<div class="panel"><h3 style="margin:0">Verkäufer-Zugang einrichten</h3>
@@ -2936,8 +2935,10 @@ const VKS = {
 };
 function vkStart(){
   document.body.classList.add("vkmode");
-  document.querySelector('link[rel="manifest"]')?.remove();   // iPhone: Home-Bildschirm merkt sich so den Link samt Zugang
-  if(!vkParse(location.hash)) history.replaceState(null,"",location.pathname+location.search+"#vk="+b64e(JSON.stringify(VK)));
+  // Ohne Manifest übernimmt „Zum Home-Bildschirm“ die aktuelle Adresse – samt ?vk=… (iPhone hat dort einen eigenen Speicher)
+  const want="?vk="+b64e(JSON.stringify(VK));
+  if(location.search!==want || location.hash) history.replaceState(null,"",location.pathname+want);
+  document.title="Honigverkauf"; document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content","Verkauf");
   state.loaded=true; VKS.load(); vkRender(); VKS.pill(); VKS.sync();
   window.addEventListener("online", ()=>VKS.sync());
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") VKS.sync(); });
@@ -2997,7 +2998,9 @@ function vkClick(act, id){
     case "vk-rekey": { const c=vkCfg(); const vs=(c.verkaeufer||[]).map(x=>x.id===id?{...x, key:vkNeuKey()}:x); closeModal(false); busy(async()=>{ await vkSaveCfg({...c, verkaeufer:vs}); const v=vs.find(x=>x.id===id); vkSellerModal({...v}); toast("Neuer Link erzeugt. Der alte gilt nicht mehr."); }); return true; }
     case "vk-del": $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Verkäufer löschen? Der Link funktioniert dann nicht mehr. Seine bisherigen Verkäufe bleiben erhalten. Zum vorübergehenden Sperren reicht „gesperrt“.</span><div class="row"><button class="btn danger" type="button" data-act="vk-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true;
     case "vk-do-del": { const c=vkCfg(); const rid=modalCtx.rec.id; closeModal(false); busy(async()=>{ await vkSaveCfg({...c, verkaeufer:(c.verkaeufer||[]).filter(x=>x.id!==rid)}); toast("Verkäufer gelöscht"); }); return true; }
-    case "vk-link-paste": { const v=vkParse($("#vk-paste")?.value); if(!v){ toast("Das ist kein gültiger Verkäufer-Link."); return true; } localStorage.setItem(VK_KEY, JSON.stringify(v)); location.replace(location.pathname+"#vk="+b64e(JSON.stringify(v))); location.reload(); return true; }
+    case "vk-link-paste": { const v=vkParse($("#vk-paste")?.value); if(!v){ toast("Das ist kein gültiger Verkäufer-Link."); return true; } localStorage.setItem(VK_KEY, JSON.stringify(v)); location.replace(location.pathname+"?vk="+b64e(JSON.stringify(v))); return true; }
+    case "vk-clip": { if(!navigator.clipboard?.readText){ toast("Bitte den Link lang ins Feld drücken und „Einfügen“ wählen."); return true; }
+      navigator.clipboard.readText().then(t=>{ const i=$("#vk-paste"); if(i) i.value=t; if(vkParse(t)) $('[data-act="vk-link-paste"]')?.click(); else toast("In der Zwischenablage ist kein Verkäufer-Link."); }, ()=>toast("Einfügen nicht erlaubt – Link lang ins Feld drücken.")); return true; }
     // Verkäufer
     case "vk-sync": VKS.sync(); return true;
     case "vk-neu": if(!VK) return false; docModal({typ:"rechnung"}); VKS.sync(); return true;
@@ -3331,7 +3334,7 @@ $("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.d.ich && !VKS.gesperrt){
 window.addEventListener("hashchange", ()=>{ if(state.loaded) nfcAufruf(); });
 VK = vkBoot();
 if(VK) vkStart();
-else { render(); store.init(); }
+else { const l=document.createElement("link"); l.rel="manifest"; l.href="manifest.webmanifest"; document.head.appendChild(l); render(); store.init(); }
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>
