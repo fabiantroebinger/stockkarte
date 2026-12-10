@@ -83,6 +83,10 @@ h3{font-family:var(--f-display);font-weight:500;font-size:1.05rem;margin:0}
 .wstep .btn{width:30px;height:32px;padding:0;font-size:1.05rem;line-height:1}
 .wstep input{width:30px;min-width:0;text-align:center;padding:6px 0;font-family:var(--f-mono)}
 .platz{display:inline-block;font:600 .72rem var(--f-mono);border:1px solid var(--line);background:var(--sunk);border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:2px;color:var(--muted)}
+.arb-edit{padding:2px 8px;font-size:.75rem;margin-left:6px;vertical-align:1px}
+.seg.arb.edit label{padding-right:4px}
+.arb-x{border:0;background:none;color:var(--bad);font-size:.9rem;cursor:pointer;padding:0 4px;margin-left:2px}
+.arb-weg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}.arb-weg .btn{padding:3px 9px;font-size:.8rem;border-style:dashed}
 .qhex.nr{font-weight:700;font-size:.86rem}.qhex.dunkel{color:#fff}.qhex.nr.lang{font-size:.66rem;letter-spacing:-.02em}
 .card .name{font-family:var(--f-display);font-weight:700;font-size:1.15rem;line-height:1.2;overflow-wrap:anywhere}
 .sub{color:var(--muted);font-size:.84rem}
@@ -357,7 +361,20 @@ function wabClick(act, id){
   const [k,i,d]=id.split(":"); const el=document.querySelector(`#sheet input[name="${k}:${i}"]`); if(!el) return true;
   el.value=String(Math.max(0,(parseInt(el.value||"0",10)||0)+(+d))||""); return true;
 }
-function arbeitenSorted(){
+// Schnellauswahl: ausgeblendete Arbeiten stehen in einstellungen „arbeiten“ (wird mit Drive abgeglichen)
+const arbCfg = () => state.einstellungen.find(x=>x.id==="arbeiten") || {};
+function arbeitenSorted(){ const aus=new Set(arbCfg().aus||[]); return arbeitenAlle().filter(a=>!aus.has(a)); }
+async function arbAus(name, weg){ const c=arbCfg(); const aus=new Set(c.aus||[]); weg?aus.add(name):aus.delete(name); await store.save("einstellungen",{...c, id:"arbeiten", aus:[...aus]}); }
+function arbChips(sel, edit){
+  const aus=new Set(arbCfg().aus||[]); const list=arbeitenSorted(); for(const a of sel) if(!list.includes(a)) list.push(a);
+  let h=`<div class="seg arb${edit?" edit":""}">${list.map(a=>`<label><input type="checkbox" name="arbeiten" value="${esc(a)}" ${sel.includes(a)?"checked":""}>${esc(a)}${edit?`<button type="button" class="arb-x" data-act="arb-hide" data-id="${esc(a)}" aria-label="${esc(a)} aus der Schnellauswahl entfernen">✕</button>`:""}</label>`).join("")}</div>`;
+  if(edit){ const weg=arbeitenAlle().filter(a=>aus.has(a) && !list.includes(a));
+    h+=`<p class="hint" style="margin:6px 0 0">Mit ✕ entfernst du eine Arbeit aus der Schnellauswahl. Frühere Einträge behalten sie.</p>`
+      +(weg.length?`<div class="arb-weg"><span class="hint">Ausgeblendet, zum Zurückholen tippen:</span>${weg.map(a=>`<button type="button" class="btn ghost" data-act="arb-show" data-id="${esc(a)}">+ ${esc(a)}</button>`).join("")}</div>`:""); }
+  return h;
+}
+function arbNeu(){ const box=$("#arb-slot"); if(!box) return; const sel=[...box.querySelectorAll('input[name=arbeiten]:checked')].map(x=>x.value); box.innerHTML=arbChips(sel, !!modalCtx?.arbEdit); const b=$('#sheet [data-act="arb-edit"]'); if(b) b.textContent=modalCtx?.arbEdit?"Fertig":"Liste bearbeiten"; }
+function arbeitenAlle(){
   const c={}; for(const e of state.eintraege) if(Array.isArray(e.arbeiten)) for(const a of e.arbeiten) c[a]=(c[a]||0)+1;
   const extra = Object.keys(c).filter(a=>!ARBEITEN.includes(a));
   return [...ARBEITEN, ...extra].map((a,i)=>({a,i,n:c[a]||0})).sort((x,y)=>y.n-x.n || x.i-y.i).map(x=>x.a);
@@ -798,8 +815,7 @@ const inp = (name, val, attrs="") => `<input id="f-${name}" name="${name}" value
 function entryFields(typ, e){
   switch(typ){
     case "durchsicht": return [
-      F("Arbeiten (Schnellauswahl)",`<div class="seg arb">${(()=>{ const sel=Array.isArray(e.arbeiten)?e.arbeiten:[]; const list=arbeitenSorted(); for(const a of sel) if(!list.includes(a)) list.push(a);
-        return list.map(a=>`<label><input type="checkbox" name="arbeiten" value="${esc(a)}" ${sel.includes(a)?"checked":""}>${esc(a)}</label>`).join(""); })()}</div>
+      F(`Arbeiten (Schnellauswahl) <button type="button" class="btn ghost arb-edit" data-act="arb-edit">Liste bearbeiten</button>`,`<div id="arb-slot">${arbChips(Array.isArray(e.arbeiten)?e.arbeiten:[], false)}</div>
         <div class="row" style="margin-top:4px"><input id="f-arbneu" placeholder="Andere Arbeit hinzufügen" style="flex:1;min-width:0"><button class="btn" type="button" data-act="arb-add">Hinzufügen</button></div>`,"full"),
       F("Königin gesehen", seg("koenigin",[["ja","ja"],["nein","nein"]],e.koenigin)),
       F("Stifte / Eier", seg("stifte",[["ja","ja"],["nein","nein"]],e.stifte)),
@@ -3268,9 +3284,13 @@ document.addEventListener("click", ev=>{
     case "alle-jahre": state.alleJahre=!state.alleJahre; render(); break;
     case "backup": backup(); break;
     case "arb-add": { const i=$("#f-arbneu"); const v=(i?.value||"").trim(); if(!v) { i?.focus(); break; }
+      if((arbCfg().aus||[]).includes(v)) busy(()=>arbAus(v,false));
       const box=$("#sheet .seg.arb"); const ex=[...box.querySelectorAll("input")].find(x=>x.value.toLowerCase()===v.toLowerCase());
       if(ex){ ex.checked=true; } else { const l=document.createElement("label"); const c=document.createElement("input"); c.type="checkbox"; c.name="arbeiten"; c.value=v; c.checked=true; l.append(c, document.createTextNode(v)); box.appendChild(l); }
       i.value=""; i.focus(); break; }
+    case "arb-edit": if(modalCtx){ modalCtx.arbEdit=!modalCtx.arbEdit; arbNeu(); } break;
+    case "arb-hide": busy(async()=>{ await arbAus(id,true); arbNeu(); toast(`„${id}“ aus der Schnellauswahl entfernt`); }); break;
+    case "arb-show": busy(async()=>{ await arbAus(id,false); arbNeu(); }); break;
     case "ics": exportIcs(); break;
     case "new-serie": serieModal({}); break;
     case "new-queen": queenModal({}); break;
