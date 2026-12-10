@@ -523,8 +523,8 @@ function volkCard(v){
   const qc = queenColor(v.koeniginJahr); const d = lastOf(v.id,"durchsicht"); const vr = varroaRate(lastOfS(v.id,"varroa"));
   const seit = arrivedAt(v);
   return `<button class="card" data-act="open" data-id="${esc(v.id)}" type="button">
-    <div class="head"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""}" style="--q-c:${qc?qc[1]:"var(--line)"}" title="${qc?"Königin "+esc(v.koeniginJahr)+", "+qc[0]:"Königin unbekannt"}">${esc(String(v.koeniginJahr||"?").slice(-2))}</div>
-    <div style="min-width:0"><div class="name">${esc(v.name)}</div><div class="sub">${esc(v.beute||"Beute ?")}${v.rasse?" · "+esc(v.rasse):""}${seit?" · hier seit "+fmtDate(seit):""}</div></div></div>
+    <div class="head"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""}" style="--q-c:${qc?qc[1]:"var(--line)"}" title="${qc?"Königin "+esc(v.koeniginJahr)+", "+qc[0]:"Königin unbekannt"}${v.koeniginNr?", Nr. "+esc(v.koeniginNr):""}">${esc(String(v.koeniginJahr||"?").slice(-2))}</div>
+    <div style="min-width:0"><div class="name">${esc(v.name)}</div><div class="sub">${esc(v.beute||"Beute ?")}${v.rasse?" · "+esc(v.rasse):""}${v.koeniginNr?" · Kö. Nr. "+esc(v.koeniginNr):""}${seit?" · hier seit "+fmtDate(seit):""}</div></div></div>
     <dl class="kv">
       <div><dt>Letzte Durchsicht</dt><dd>${d?fmtDate(d.datum):"–"}</dd></div>
       <div><dt>Brutwaben</dt><dd>${esc(d?.brutwaben||"–")}</dd></div>
@@ -618,7 +618,7 @@ function viewDetail(vid){
       <dl class="kv">
         <div><dt>Beute</dt><dd>${esc(v.beute||"–")}</dd></div>
         <div><dt>Rasse</dt><dd>${esc(v.rasse||"–")}</dd></div>
-        <div><dt>Königin</dt><dd>${esc(v.koeniginJahr||"–")}${qc?" · "+qc[0]:""}</dd></div>
+        <div><dt>Königin</dt><dd>${esc(v.koeniginJahr||"–")}${qc?" · "+qc[0]:""}${v.koeniginNr?" · Nr. "+esc(v.koeniginNr):""}</dd></div>
         <div><dt>Herkunft</dt><dd>${esc(v.herkunft||"–")}</dd></div>
         <div><dt>Gebildet</dt><dd>${fmtDate(v.gebildet)}</dd></div>
         <div><dt>Nächste Durchsicht</dt><dd>${(()=>{const n=nextDue(v); return n?fmtDate(n.due)+(n.manual?" (geplant)":""):"–";})()}</dd></div>
@@ -916,6 +916,7 @@ function volkModal(v){
       ${F("Beute",`<select id="f-beute" name="beute">${opts(BEUTEN,v.beute)}</select>`)}
       ${F("Rasse",`<select id="f-rasse" name="rasse">${opts(RASSEN,v.rasse)}</select>`)}
       ${F("Königin Schlupfjahr",inp("koeniginJahr",v.koeniginJahr,'type="number" min="2000" max="2100" inputmode="numeric" placeholder="'+year+'"')+`<span class="hint">Bestimmt die Zeichenfarbe: 1/6 weiß, 2/7 gelb, 3/8 rot, 4/9 grün, 5/0 blau</span>`)}
+      ${F("Königin Zeichen-Nr.",inp("koeniginNr",v.koeniginNr,'placeholder="z. B. 23" autocomplete="off"')+`<span class="hint">Nummer auf dem Zeichenplättchen</span>`)}
       ${F("Herkunft der Königin",inp("herkunft",v.herkunft,'placeholder="z. B. Nachschaffung, Züchter"'))}
       ${F("Gebildet am",inp("gebildet",v.gebildet,'type="date"'))}
       ${F("Status",seg("status",[["aktiv","aktiv"],["aufgelöst","aufgelöst / vereinigt"]],v.status||"aktiv"),"full")}
@@ -1305,7 +1306,7 @@ async function saveQueen(body, rec){
     }
     const v = state.voelker.find(x=>x.id===body.volkId);
     const herkunft = `Eigenzucht ${body.nr}`;
-    if(v && (v.koeniginJahr!==body.jahr || v.herkunft!==herkunft)){ const vb={...v, koeniginJahr:body.jahr||v.koeniginJahr, herkunft, ...(body.rasse?{rasse:body.rasse}:{})}; delete vb.geaendert; await store.save("voelker", vb); }
+    if(v && (v.koeniginJahr!==body.jahr || v.herkunft!==herkunft || (body.plaettchen && v.koeniginNr!==body.plaettchen))){ const vb={...v, koeniginJahr:body.jahr||v.koeniginJahr, herkunft, ...(body.rasse?{rasse:body.rasse}:{}), ...(body.plaettchen?{koeniginNr:body.plaettchen}:{})}; delete vb.geaendert; await store.save("voelker", vb); }
   }
   await store.save("koeniginnen", body);
 }
