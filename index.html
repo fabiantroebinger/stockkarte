@@ -472,6 +472,14 @@ const lastOf = (vid,typ) => entriesOf(vid).find(e=>e.typ===typ);
 const volkName = vid => state.voelker.find(v=>v.id===vid)?.name || "Gelöschtes Volk";
 const standById = sid => state.staende.find(s=>s.id===sid);
 const standName = (sid, fallback) => standById(sid)?.name || fallback || "ohne Stand";
+// Gesamternte: ein Eintrag für mehrere Völker (volkIds), kg wird anteilig verteilt
+const ernteWer = e => e.pauschal ? "Gesamternte"+(e.volkIds?.length?` (${e.volkIds.length} ${e.volkIds.length===1?"Volk":"Völker"})`:"") : volkName(e.volkId);
+const ernteAnteil = (e, vid) => e.pauschal ? ((e.volkIds||[]).includes(vid) ? (num(e.kg)||0)/e.volkIds.length : 0) : (e.volkId===vid ? (num(e.kg)||0) : 0);
+function ernteKgStand(e, sid){ // sid=null → ohne Stand
+  const kg=num(e.kg)||0;
+  if(!e.pauschal || standById(e.standId) || !(e.volkIds||[]).length) return (sid ? e.standId===sid : !standById(e.standId)) ? kg : 0;
+  const vs=e.vStand||{}; const n=e.volkIds.filter(v=>sid ? vs[v]===sid : !standById(vs[v])).length; return kg*n/e.volkIds.length;
+}
 const sortedStaende = () => [...state.staende].sort((a,b)=>(a.art==="wander")-(b.art==="wander") || (a.name||"").localeCompare(b.name||"","de",{numeric:true}));
 // Plätze am Stand (z. B. im Bienenhaus): Völker nach Platz, dann nach Name
 const platzNr = v => { const n=parseInt(v.platz,10); return v.status!=="aufgelöst" && n>0 ? n : null; };
@@ -616,7 +624,7 @@ function viewVoelker(){
   const groups = [...S.map(s=>({s, vs: state.voelker.filter(v=>v.standId===s.id)}))];
   if(ohne.length) groups.push({s:null, vs:ohne});
   const statsOf = g => { const aktiv=g.vs.filter(v=>v.status!=="aufgelöst"); return { aktiv, bad: aktiv.filter(v=>flags(v).some(f=>f[0]==="bad")).length,
-    kg: state.eintraege.filter(e=>e.typ==="ernte" && inSZ(e.datum) && (g.s ? e.standId===g.s.id : !standById(e.standId))).reduce((a,e)=>a+(num(e.kg)||0),0) }; };
+    kg: state.eintraege.filter(e=>e.typ==="ernte" && inSZ(e.datum)).reduce((a,e)=>a+ernteKgStand(e, g.s?g.s.id:null),0) }; };
   const key = g => g.s ? g.s.id : "ohne";
   if(state.stand!=="alle" && !groups.some(g=>key(g)===state.stand)) state.stand="alle";
   h += reminderPanel();
@@ -659,15 +667,15 @@ function describe(e){
     case "behandlung": f.push(e.mittel||""); if(e.menge) f.push(e.menge+" "+(e.einheit||"")); if(e.charge) f.push("Charge "+e.charge); if(e.ende) f.push("bis "+fmtDate(e.ende)); break;
     case "fuetterung": f.push(e.futterart||""); if(e.kg) f.push(e.kg+" kg"); break;
     case "wanderung": f.push(standName(e.vonStandId,e.vonName)+" → "+standName(e.nachStandId,e.nachName)); break;
-    case "ernte": f.push(e.sorte||"Honig"); if(e.kg) f.push(e.kg+" kg"); if(e.wasser) f.push(e.wasser+" % Wasser"); break;
+    case "ernte": f.push(e.sorte||"Honig"); if(e.kg) f.push(e.kg+" kg"+(e.pauschal&&e.volkIds?.length>1?` gesamt, ≈ ${fmtNum((num(e.kg)||0)/e.volkIds.length)} kg je Volk`:"")); if(e.wasser) f.push(e.wasser+" % Wasser"); break;
   }
   return f.filter(Boolean).join(" · ");
 }
 function evItem(e, withVolk){
   const lv = e.typ==="varroa" ? varroaLevel(varroaRate(e)) : null;
   return `<div class="ev t-${esc(e.typ)}">
-    <div class="when">${fmtDate(e.datum)}${withVolk?` · ${esc(volkName(e.volkId))}`:""}</div>
-    <div class="what"><strong>${esc(TYPES[e.typ]?.label||e.typ)}</strong>${lv?`<span class="chip ${lv}">${lv==="bad"?"hoch":lv==="warn"?"beobachten":"niedrig"}</span>`:""}${exChip(e)}
+    <div class="when">${fmtDate(e.datum)}${withVolk?` · ${esc(e.pauschal?ernteWer(e)+(standById(e.standId)?" · "+standName(e.standId):""):volkName(e.volkId))}`:""}</div>
+    <div class="what"><strong>${esc(e.pauschal?"Gesamternte":TYPES[e.typ]?.label||e.typ)}</strong>${lv?`<span class="chip ${lv}">${lv==="bad"?"hoch":lv==="warn"?"beobachten":"niedrig"}</span>`:""}${exChip(e)}
       <span class="acts"><button class="btn ghost" data-act="edit-entry" data-id="${esc(e.id)}">Bearbeiten</button></span></div>
     <div class="body">${Array.isArray(e.arbeiten)&&e.arbeiten.length?`<div class="chips" style="margin:2px 0 4px">${e.arbeiten.map(a=>`<span class="chip serie">${esc(a)}</span>`).join("")}</div>`:""}<div class="facts">${esc(describe(e))}</div>${e.notiz?`<div>${esc(e.notiz)}</div>`:""}
     ${Array.isArray(e.fotos)&&e.fotos.length?`<div class="thumbs">${e.fotos.map(id=>`<button type="button" class="thumb" data-act="photo" data-id="${esc(id)}" aria-label="Foto vergrößern"><img src="${fotoUrl(id)}" alt="Foto vom ${fmtDate(e.datum)}" loading="lazy"></button>`).join("")}</div>`:""}</div>
@@ -675,10 +683,12 @@ function evItem(e, withVolk){
 }
 
 function viewDetail(vid){
-  const v = state.voelker.find(x=>x.id===vid); const qc=queenColor(v.koeniginJahr); const allE=entriesOf(vid);
+  const v = state.voelker.find(x=>x.id===vid); const qc=queenColor(v.koeniginJahr);
+  const allE=[...entriesOf(vid), ...state.eintraege.filter(e=>e.pauschal && (e.volkIds||[]).includes(vid))].sort((a,b)=> (b.datum||"").localeCompare(a.datum||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
   const list = state.alleJahre ? allE : allE.filter(e=>inSZ(e.datum)); const andere = allE.length - allE.filter(e=>inSZ(e.datum)).length;
-  const kg = allE.filter(e=>e.typ==="ernte" && inSZ(e.datum)).reduce((s,e)=>s+(num(e.kg)||0),0);
-  const jahresKg = {}; allE.filter(e=>e.typ==="ernte").forEach(e=>{const y=(e.datum||"").slice(0,4); jahresKg[y]=(jahresKg[y]||0)+(num(e.kg)||0);});
+  const kg = allE.filter(e=>e.typ==="ernte" && inSZ(e.datum)).reduce((s,e)=>s+ernteAnteil(e,vid),0);
+  const kgAnt = allE.filter(e=>e.pauschal && inSZ(e.datum)).reduce((s,e)=>s+ernteAnteil(e,vid),0);
+  const jahresKg = {}; allE.filter(e=>e.typ==="ernte").forEach(e=>{const y=(e.datum||"").slice(0,4); jahresKg[y]=(jahresKg[y]||0)+ernteAnteil(e,vid);});
   return `<div class="row"><button class="btn ghost" data-act="back">← Alle Völker</button></div>
   <div class="detail">
     <section class="panel">
@@ -692,7 +702,7 @@ function viewDetail(vid){
         <div><dt>Gebildet</dt><dd>${fmtDate(v.gebildet)}</dd></div>
         <div><dt>Nächste Durchsicht</dt><dd>${(()=>{const n=nextDue(v); return n?fmtDate(n.due)+(n.manual?" (geplant)":""):"–";})()}</dd></div>
         ${(()=>{const q=state.koeniginnen.find(k=>k.volkId===v.id && k.status==="im Volk"); return q?`<div><dt>Zuchtbuch</dt><dd><button class="btn ghost" style="padding:0;font:inherit;color:var(--accent)" data-act="edit-queen" data-id="${esc(q.id)}">${esc(q.nr)}</button></dd></div>`:"";})()}
-        <div><dt>Honig ${SZ()}</dt><dd>${fmtNum(kg)} kg</dd></div>
+        <div><dt>Honig ${SZ()}</dt><dd>${fmtNum(kg)} kg${kgAnt?` <span class="sub">(davon ${fmtNum(kgAnt)} kg anteilig aus Gesamternten)</span>`:""}</dd></div>
         ${Object.keys(jahresKg).length>1?`<div><dt>Honig je Jahr</dt><dd>${Object.entries(jahresKg).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,k])=>`${y}: ${fmtNum(k)}`).join(" · ")}</dd></div>`:""}
       </dl>
       <div class="chips">${flags(v).map(([c,t])=>`<span class="chip ${c}">${esc(t)}</span>`).join("")}${exChip(v)}</div>
@@ -799,11 +809,11 @@ function viewErnte(){
   const alle=state.eintraege.filter(e=>e.typ==="ernte");
   const list=alle.filter(e=>inSZ(e.datum)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
   const byYear={}; alle.forEach(e=>{const y=(e.datum||"").slice(0,4); byYear[y]=(byYear[y]||0)+(num(e.kg)||0);});
-  return `<div class="row"><h2>Ernte ${SZ()}</h2><span class="spacer"></span><button class="btn" data-act="csv-ernte" ${list.length?"":"disabled"}>Als CSV speichern</button></div>
+  return `<div class="row"><h2>Ernte ${SZ()}</h2><span class="spacer"></span><button class="btn" data-act="ge-new">+ Gesamternte</button><button class="btn" data-act="csv-ernte" ${list.length?"":"disabled"}>Als CSV speichern</button></div>
   ${Object.keys(byYear).length?`<div class="season">${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,kg])=>`<span ${y===SZ()?'style="color:var(--ink)"':""}><b>${fmtNum(kg)}</b>kg in ${esc(y)}</span>`).join("")}</div>`:""}
   ${list.length?`<div class="tablebox"><table><thead><tr><th>Datum</th><th>Volk</th><th>Stand</th><th>Sorte</th><th class="num">kg</th><th class="num">Wasser %</th><th>Notiz</th></tr></thead><tbody>
-  ${list.map(e=>`<tr><td>${fmtDate(e.datum)}</td><td>${esc(volkName(e.volkId))}</td><td>${esc(standName(e.standId))}</td><td>${esc(e.sorte||"–")} ${exChip(e)}</td><td class="num">${fmtNum(num(e.kg))}</td><td class="num">${fmtNum(num(e.wasser))}</td><td>${esc(e.notiz||"")}</td></tr>`).join("")}
-  </tbody></table></div>`:`<div class="empty"><p>Noch keine Ernte erfasst. Schleuderst du, lege beim Volk einen Eintrag vom Typ „Ernte“ an.</p></div>`}`;
+  ${list.map(e=>`<tr>${e.pauschal?`<td><button class="btn ghost" style="padding:0;font:inherit;color:var(--accent)" data-act="edit-entry" data-id="${esc(e.id)}">${fmtDate(e.datum)}</button></td>`:`<td>${fmtDate(e.datum)}</td>`}<td>${esc(ernteWer(e))}</td><td>${esc(e.pauschal&&!standById(e.standId)&&e.volkIds?.length?[...new Set(e.volkIds.map(x=>standName((e.vStand||{})[x])))].join(", "):standName(e.standId))}</td><td>${esc(e.sorte||"–")} ${exChip(e)}</td><td class="num">${fmtNum(num(e.kg))}</td><td class="num">${fmtNum(num(e.wasser))}</td><td>${esc(e.notiz||"")}</td></tr>`).join("")}
+  </tbody></table></div>`:`<div class="empty"><p>Noch keine Ernte erfasst. Wiegst du pro Volk, lege beim Volk einen Eintrag vom Typ „Ernte“ an. Erntest du mehrere Völker gemeinsam, tippe auf „+ Gesamternte“.</p><button class="btn primary" data-act="ge-new">+ Gesamternte</button></div>`}`;
 }
 
 // ---------- Formulare ----------
@@ -926,6 +936,23 @@ function entryModal(e, carry){
     <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="ask-delete">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">${multi&&sel.length>1?`Für ${sel.length} Völker speichern`:"Speichern"}</button></div>`,
   ctx);
   refreshPhotos();
+}
+function gesamtModal(e){
+  const isNew=!e.id; const sel=e.volkIds||[];
+  const list=state.voelker.filter(v=>v.status!=="aufgelöst"||sel.includes(v.id)).sort((a,b)=>(a.name||"").localeCompare(b.name||"","de",{numeric:true}));
+  openModal(`<div class="row"><h2>${isNew?"Gesamternte":"Gesamternte bearbeiten"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Für Honig, den du von mehreren Völkern gemeinsam geschleudert und nur insgesamt gewogen hast. Die Menge zählt einmal zur Ernte. Beim einzelnen Volk wird sie anteilig gezeigt.</p>
+    <div class="fields">
+      ${F("Datum",inp("datum",e.datum||todayISO(),'type="date" required'))}
+      ${F("Menge gesamt in kg",inp("kg",e.kg,'type="number" min="0" step="0.1" inputmode="decimal" required'))}
+      ${F("Sorte / Tracht", inp("sorte",e.sorte,'list="sorten"')+`<datalist id="sorten">${SORTEN.map(s=>`<option value="${esc(s)}">`).join("")}</datalist>`)}
+      ${F("Wassergehalt %", inp("wasser",e.wasser,'type="number" min="10" max="25" step="0.1" inputmode="decimal"'))}
+      ${list.length?F(`Beteiligte Völker <span id="pick-count">(${sel.length} gewählt)</span>`, volkPicker(list, sel, "Optional. Dann siehst du beim Volk seinen Anteil und am Stand die Menge."),"full"):""}
+      ${F("Notiz",`<textarea id="f-notiz" name="notiz">${esc(e.notiz||"")}</textarea>`,"full")}
+    </div>
+    <div id="confirm-slot"></div>
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="ask-delete">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
+  {kind:"gesamternte", rec:e});
 }
 function volkPicker(list, sel, hint){
   const staende = sortedStaende().filter(s=>list.some(v=>v.standId===s.id));
@@ -3260,7 +3287,8 @@ document.addEventListener("click", ev=>{
     case "new-volk": volkModal({}); break;
     case "edit-volk": volkModal({...state.voelker.find(v=>v.id===id)}); break;
     case "new-entry": newEntry(id); break;
-    case "edit-entry": entryModal({...state.eintraege.find(e=>e.id===id)}); break;
+    case "edit-entry": { const e=state.eintraege.find(x=>x.id===id); if(e?.pauschal) gesamtModal({...e}); else entryModal({...e}); break; }
+    case "ge-new": gesamtModal({}); break;
     case "filter": state.filter=id; render(); break;
     case "batch": newEntry(null,"behandlung",[]); break;
     case "saison-heute": state.saison=null; render(); break;
@@ -3360,7 +3388,7 @@ document.addEventListener("click", ev=>{
       break; }
     case "csv-ernte": {
       const list=state.eintraege.filter(e=>e.typ==="ernte" && inSZ(e.datum)).sort((a,b)=>(a.datum||"").localeCompare(b.datum||""));
-      saveCsv(`ernte-${SZ()}.csv`,[["Datum","Volk","Stand","Sorte","kg","Wassergehalt %","Notiz"],...list.map(e=>[fmtDate(e.datum),volkName(e.volkId),standName(e.standId,""),e.sorte,e.kg,e.wasser,e.notiz])]);
+      saveCsv(`ernte-${SZ()}.csv`,[["Datum","Volk","Stand","Sorte","kg","Wassergehalt %","Notiz"],...list.map(e=>[fmtDate(e.datum),e.pauschal?ernteWer(e)+(e.volkIds?.length?": "+e.volkIds.map(volkName).join(", "):""):volkName(e.volkId),standName(e.standId,""),e.sorte,e.kg,e.wasser,e.notiz])]);
       break; }
     default: if(!wabClick(act, id) && !gClick(act, id) && !vkClick(act, id)) bizClick(act, id, t);
   }
@@ -3510,6 +3538,14 @@ document.addEventListener("submit", ev=>{
     });
     closeModal(false);
     busy(async()=>{ await store.save("einstellungen",{id:"zuchtplan", steps}); toast("Ablauf gespeichert"); });
+  } else if(kind==="gesamternte"){
+    if(!d.datum){ toast("Bitte ein Datum wählen."); return; }
+    if(!(num(d.kg)>0)){ toast("Bitte die Menge in kg eintragen."); $("#f-kg").focus(); return; }
+    const ids=d.volkIds||[]; const vStand={}; ids.forEach(id=>{ vStand[id]=(rec.vStand||{})[id] ?? state.voelker.find(v=>v.id===id)?.standId ?? ""; });
+    const st=[...new Set(Object.values(vStand))];
+    const body={typ:"ernte", pauschal:true, volkId:"", volkIds:ids, vStand, standId: st.length===1?st[0]:"", datum:d.datum, kg:d.kg, ...(d.sorte?{sorte:d.sorte}:{}), ...(d.wasser?{wasser:d.wasser}:{}), ...(d.notiz?{notiz:d.notiz}:{}), ...(rec.id?{id:rec.id}:{})};
+    closeModal(false);
+    busy(async()=>{ await store.save("eintraege",body); toast(`Gesamternte ${fmtNum(num(d.kg))} kg gespeichert`); });
   } else if(kind==="umzug"){
     const ziel=d.ziel; const ids=d.volkIds||[];
     if(!ziel){ toast("Bitte den neuen Stand wählen."); $("#f-ziel").focus(); return; }
