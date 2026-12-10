@@ -2629,15 +2629,21 @@ function bizDelConfirm(){
   if(kind==="buchung") msg = rec.rechnungId ? `Buchung löschen? Die ${esc(docById(rec.rechnungId)?.nr||"Rechnung")} gilt dann wieder als offen.` : `Buchung ${bNr(rec)} löschen? Angehängte Belege werden mitgelöscht.`;
   else if(kind==="ablage") msg = "Dokument und Dateien löschen?";
   else if(kind==="kunde") msg = `Kunde „${esc(rec.name)}“ löschen? Bestehende Belege behalten Name und Anschrift.`;
-  else if(kind==="artikel"){ const used = state.lagerbew.some(m=>m.artikelId===rec.id) || state.verkaeufe.some(d=>(d.positionen||[]).some(p=>p.artikelId===rec.id));
-    if(used){ $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>„${esc(rec.name)}“ kommt in Lagerbewegungen oder Belegen vor. Setz ihn stattdessen auf „ausgelistet“, dann bleibt die Geschichte erhalten.</span></div>`; return; }
-    msg = `Artikel „${esc(rec.name)}“ löschen?`; }
+  else if(kind==="artikel"){
+    const nb = state.lagerbew.filter(m=>m.artikelId===rec.id).length;
+    const nd = state.verkaeufe.filter(d=>(d.positionen||[]).some(p=>p.artikelId===rec.id)).length;
+    msg = `Artikel „${esc(rec.name)}“ löschen?`;
+    if(nb) msg += ` Seine ${nb===1?"Lagerbewegung wird":nb+" Lagerbewegungen werden"} mitgelöscht.`;
+    if(nd) msg += ` ${nd===1?"Ein Beleg enthält ihn, er bleibt":nd+" Belege enthalten ihn, sie bleiben"} unverändert mit Bezeichnung und Preis.`;
+    if(nb||nd){ msg += ` Soll er nur nicht mehr angeboten werden, reicht „ausgelistet“.`; if(!rec.aus) extra = `<button class="btn" type="button" data-act="l-auslisten">Nur auslisten</button>`; }
+  }
   else if(kind==="doc"){
     if(rec.typ==="lieferschein" && rec.rechnungId){ $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Dieser Lieferschein ist schon mit ${esc(docById(rec.rechnungId)?.nr||"einer Rechnung")} verrechnet. Storniere zuerst die Rechnung.</span></div>`; return; }
     msg = rec.storniert ? `${DOC_NAME[rec.typ]} ${esc(rec.nr)} endgültig löschen?` : `${DOC_NAME[rec.typ]} ${esc(rec.nr)} stornieren? Die Nummer bleibt belegt und als „storniert“ sichtbar, der Lagerbestand wird zurückgebucht${rec.bezahlt?", die Einnahme aus dem Kassabuch entfernt":""}. Nur ein Tippfehler-Beleg, der nie hinausging, sollte gelöscht werden.`;
     if(!rec.storniert) extra = `<button class="btn danger" type="button" data-act="k-storno">Stornieren</button>`;
   }
   $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>${msg}</span><div class="row">${extra}<button class="btn danger" type="button" data-act="k-do-del">Endgültig löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`;
+  $("#confirm-slot").scrollIntoView({block:"nearest", behavior:"smooth"});
 }
 function bizDelete(storno){
   const {kind,rec}=modalCtx; closeModal(true);
@@ -2645,7 +2651,7 @@ function bizDelete(storno){
     if(kind==="buchung"){ await store.remove("buchungen",rec.id); dropFotos((rec.dateien||[]).map(f=>f.id)); const d=rec.rechnungId&&docById(rec.rechnungId); if(d) await store.save("verkaeufe",{...d, bezahlt:null}); }
     else if(kind==="ablage"){ await store.remove("ablage",rec.id); dropFotos((rec.dateien||[]).map(f=>f.id)); }
     else if(kind==="kunde") await store.remove("kunden",rec.id);
-    else if(kind==="artikel") await store.remove("artikel",rec.id);
+    else if(kind==="artikel"){ for(const m of state.lagerbew.filter(x=>x.artikelId===rec.id)) await store.remove("lagerbew",m.id); await store.remove("artikel",rec.id); }
     else if(kind==="doc"){
       const d=docById(rec.id)||rec;
       for(const l of (d.lsIds||[]).map(docById).filter(Boolean)) if(l.rechnungId===d.id){ const o={...l}; delete o.rechnungId; await store.save("verkaeufe",o); }
@@ -2679,6 +2685,7 @@ function bizClick(act, id, t){
     case "l-edit": { const a=artikelById(id); if(a) artikelModal({...a}); return true; }
     case "l-bew": bewModal(id); return true;
     case "l-alle": state.lAlle=!state.lAlle; render(); return true;
+    case "l-auslisten": { const a=artikelById(modalCtx?.rec?.id); closeModal(false); if(a) busy(async()=>{ await store.save("artikel",{...a, aus:true}); toast(`„${a.name}“ ausgelistet`); }); return true; }
     case "v-sub": state.vSub=id; render(); return true;
     case "v-new": docModal({typ:id}); return true;
     case "v-open": { const d=docById(id); if(d){ if(modalCtx) closeModal(); state.tab="verkauf"; state.vSub=d.typ; render(); docModal({...d}); } return true; }
