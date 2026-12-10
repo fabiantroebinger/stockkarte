@@ -75,6 +75,7 @@ h3{font-family:var(--f-display);font-weight:500;font-size:1.05rem;margin:0}
 .card .head{display:flex;gap:12px;align-items:center}
 .qhex{flex:none;width:40px;height:46px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;font:600 .78rem var(--f-mono);color:#1d1d1d;background:var(--q-c,var(--line))}
 .qhex.outline{box-shadow:inset 0 0 0 2px #0003}
+.qhex.nr{font-weight:700;font-size:.86rem}.qhex.dunkel{color:#fff}.qhex.nr.lang{font-size:.66rem;letter-spacing:-.02em}
 .card .name{font-family:var(--f-display);font-weight:700;font-size:1.15rem;line-height:1.2;overflow-wrap:anywhere}
 .sub{color:var(--muted);font-size:.84rem}
 dl.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0}
@@ -303,6 +304,9 @@ table.zb td a{color:var(--ink)}
 (() => {
 "use strict";
 // ---------- Fachliches ----------
+// Im Sechseck steht die Zeichen-Nr. der Königin, sonst die letzten zwei Ziffern des Jahrgangs
+const qhexText = v => { const n=String(v.koeniginNr||"").trim(); return n ? n.slice(0,6) : String(v.koeniginJahr||"?").slice(-2); };
+const qhexCls = v => { const n=String(v.koeniginNr||"").trim(), c=queenColor(v.koeniginJahr); return (n ? (n.length>3?"nr lang":"nr") : "") + (c && ["blau","rot","grün"].includes(c[0]) ? " dunkel" : ""); };
 const QUEEN_COLORS = [ // Endziffer Jahr → internationale Zeichenfarbe
   ["blau","var(--q-blau)"],["weiß","var(--q-weiss)"],["gelb","var(--q-gelb)"],["rot","var(--q-rot)"],["grün","var(--q-gruen)"]
 ];
@@ -523,8 +527,8 @@ function volkCard(v){
   const qc = queenColor(v.koeniginJahr); const d = lastOf(v.id,"durchsicht"); const vr = varroaRate(lastOfS(v.id,"varroa"));
   const seit = arrivedAt(v);
   return `<button class="card" data-act="open" data-id="${esc(v.id)}" type="button">
-    <div class="head"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""}" style="--q-c:${qc?qc[1]:"var(--line)"}" title="${qc?"Königin "+esc(v.koeniginJahr)+", "+qc[0]:"Königin unbekannt"}${v.koeniginNr?", Nr. "+esc(v.koeniginNr):""}">${esc(String(v.koeniginJahr||"?").slice(-2))}</div>
-    <div style="min-width:0"><div class="name">${esc(v.name)}</div><div class="sub">${esc(v.beute||"Beute ?")}${v.rasse?" · "+esc(v.rasse):""}${v.koeniginNr?" · Kö. Nr. "+esc(v.koeniginNr):""}${seit?" · hier seit "+fmtDate(seit):""}</div></div></div>
+    <div class="head"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""} ${qhexCls(v)}" style="--q-c:${qc?qc[1]:"var(--line)"}" title="${qc?"Königin "+esc(v.koeniginJahr)+", "+qc[0]:"Königin unbekannt"}${v.koeniginNr?", Nr. "+esc(v.koeniginNr):""}">${esc(qhexText(v))}</div>
+    <div style="min-width:0"><div class="name">${esc(v.name)}</div><div class="sub">${esc(v.beute||"Beute ?")}${v.rasse?" · "+esc(v.rasse):""}${v.koeniginNr&&v.koeniginJahr?" · Königin "+esc(v.koeniginJahr):""}${seit?" · hier seit "+fmtDate(seit):""}</div></div></div>
     <dl class="kv">
       <div><dt>Letzte Durchsicht</dt><dd>${d?fmtDate(d.datum):"–"}</dd></div>
       <div><dt>Brutwaben</dt><dd>${esc(d?.brutwaben||"–")}</dd></div>
@@ -613,7 +617,7 @@ function viewDetail(vid){
   return `<div class="row"><button class="btn ghost" data-act="back">← Alle Völker</button></div>
   <div class="detail">
     <section class="panel">
-      <div class="head row" style="flex-wrap:nowrap"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""}" style="--q-c:${qc?qc[1]:"var(--line)"}">${esc(String(v.koeniginJahr||"?").slice(-2))}</div>
+      <div class="head row" style="flex-wrap:nowrap"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""} ${qhexCls(v)}" style="--q-c:${qc?qc[1]:"var(--line)"}">${esc(qhexText(v))}</div>
       <div style="min-width:0"><h2>${esc(v.name)}</h2><div class="sub">${esc(standName(v.standId))}${arrivedAt(v)?" · seit "+fmtDate(arrivedAt(v)):""}</div></div></div>
       <dl class="kv">
         <div><dt>Beute</dt><dd>${esc(v.beute||"–")}</dd></div>
