@@ -483,6 +483,10 @@ function ernteKgStand(e, sid){ // sid=null → ohne Stand
 const sortedStaende = () => [...state.staende].sort((a,b)=>(a.art==="wander")-(b.art==="wander") || (a.name||"").localeCompare(b.name||"","de",{numeric:true}));
 // Plätze am Stand (z. B. im Bienenhaus): Völker nach Platz, dann nach Name
 const platzNr = v => { const n=parseInt(v.platz,10); return v.status!=="aufgelöst" && n>0 ? n : null; };
+const platzText = v => platzNr(v) ? "Platz "+platzNr(v) : "";
+const volkMitPlatz = vid => { const v=state.voelker.find(x=>x.id===vid); return v ? v.name+(platzNr(v)?" · Platz "+platzNr(v):"") : volkName(vid); };
+const standIdx = sid => { const i=sortedStaende().findIndex(s=>s.id===sid); return i<0?1e9:i; };
+const byStandPlatz = (a,b) => standIdx(a.standId)-standIdx(b.standId) || byPlatz(a,b);
 const byPlatz = (a,b) => (a.status==="aufgelöst")-(b.status==="aufgelöst") || ((platzNr(a)??1e9)-(platzNr(b)??1e9)) || byName(a,b);
 const platzBelegt = (standId, platz, ohneId) => state.voelker.find(v=>v.id!==ohneId && v.standId===standId && platzNr(v)===+platz);
 function platzFeld(standId, val, volkId){
@@ -674,7 +678,7 @@ function describe(e){
 function evItem(e, withVolk){
   const lv = e.typ==="varroa" ? varroaLevel(varroaRate(e)) : null;
   return `<div class="ev t-${esc(e.typ)}">
-    <div class="when">${fmtDate(e.datum)}${withVolk?` · ${esc(e.pauschal?ernteWer(e)+(standById(e.standId)?" · "+standName(e.standId):""):volkName(e.volkId))}`:""}</div>
+    <div class="when">${fmtDate(e.datum)}${withVolk?` · ${esc(e.pauschal?ernteWer(e)+(standById(e.standId)?" · "+standName(e.standId):""):volkMitPlatz(e.volkId))}`:""}</div>
     <div class="what"><strong>${esc(e.pauschal?"Gesamternte":TYPES[e.typ]?.label||e.typ)}</strong>${lv?`<span class="chip ${lv}">${lv==="bad"?"hoch":lv==="warn"?"beobachten":"niedrig"}</span>`:""}${exChip(e)}
       <span class="acts"><button class="btn ghost" data-act="edit-entry" data-id="${esc(e.id)}">Bearbeiten</button></span></div>
     <div class="body">${Array.isArray(e.arbeiten)&&e.arbeiten.length?`<div class="chips" style="margin:2px 0 4px">${e.arbeiten.map(a=>`<span class="chip serie">${esc(a)}</span>`).join("")}</div>`:""}<div class="facts">${esc(describe(e))}</div>${e.notiz?`<div>${esc(e.notiz)}</div>`:""}
@@ -801,7 +805,7 @@ function viewBestand(){
   return `<div class="row"><h2>Bestandsbuch ${SZ()}</h2><span class="spacer"></span><button class="btn" data-act="csv-bestand" ${list.length?"":"disabled"}>Als CSV speichern</button></div>
   <p class="sub" style="margin:0;max-width:65ch">Alle Anwendungen von Tierarzneimitteln, wie sie für das Bestandsbuch festgehalten werden müssen: Datum, Volk, Mittel, Menge, Chargennummer, Wartezeit und wer behandelt hat.</p>
   ${list.length?`<div class="tablebox"><table><thead><tr><th>Beginn</th><th>Ende</th><th>Volk</th><th>Mittel</th><th class="num">Menge</th><th>Charge</th><th>Wartezeit</th><th>Anwender</th></tr></thead><tbody>
-  ${list.map(e=>`<tr><td>${fmtDate(e.datum)}</td><td>${fmtDate(e.ende)}</td><td>${esc(volkName(e.volkId))}</td><td>${esc(e.mittel)} ${exChip(e)}</td><td class="num">${esc(e.menge||"")} ${esc(e.einheit||"")}</td><td>${esc(e.charge||"–")}</td><td>${esc(e.wartezeit||"–")}</td><td>${esc(e.anwender||"–")}</td></tr>`).join("")}
+  ${list.map(e=>`<tr><td>${fmtDate(e.datum)}</td><td>${fmtDate(e.ende)}</td><td>${esc(volkMitPlatz(e.volkId))}</td><td>${esc(e.mittel)} ${exChip(e)}</td><td class="num">${esc(e.menge||"")} ${esc(e.einheit||"")}</td><td>${esc(e.charge||"–")}</td><td>${esc(e.wartezeit||"–")}</td><td>${esc(e.anwender||"–")}</td></tr>`).join("")}
   </tbody></table></div>`:`<div class="empty"><p>Noch keine Behandlungen erfasst. Lege bei einem Volk einen Eintrag vom Typ „Behandlung“ an.</p></div>`}`;
 }
 
@@ -921,7 +925,7 @@ function entryModal(e, carry){
   const active = state.voelker.filter(v=>v.status!=="aufgelöst"||v.id===e.volkId).sort((a,b)=>(a.name||"").localeCompare(b.name||"","de",{numeric:true}));
   const volkField = multi
     ? F(`Völker <span id="pick-count">(${sel.length} gewählt)</span>`, volkPicker(active, sel, "Pro Volk wird ein eigener Eintrag mit denselben Werten angelegt."),"full")
-    : F("Volk",`<select id="f-volk" name="volkId" required>${active.map(v=>`<option value="${esc(v.id)}" ${v.id===sel[0]?"selected":""}>${esc(v.name)}</option>`).join("")}</select>`);
+    : F("Volk",`<select id="f-volk" name="volkId" required>${[...active].sort(byStandPlatz).map(v=>`<option value="${esc(v.id)}" ${v.id===sel[0]?"selected":""}>${esc(v.name)} · ${esc(standName(v.standId))}${platzNr(v)?" · Platz "+platzNr(v):""}</option>`).join("")}</select>`);
   const ctx = {kind:"entry", rec:e, fotos: carry?.fotos || [...(Array.isArray(e.fotos)?e.fotos:[])], newUploads: carry?.newUploads || [], uploading: carry?.uploading || 0};
   openModal(`<div class="row"><h2>${isNew?(multi?"Sammeleintrag":"Neuer Eintrag"):"Eintrag bearbeiten"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
     ${isNew?`<div class="seg typesel">${Object.entries(TYPES).filter(([,t])=>!t.auto).map(([k,t])=>`<label><input type="radio" name="typ" value="${k}" ${k===typ?"checked":""} data-act="switch-type">${t.label}</label>`).join("")}</div>`:`<input type="hidden" name="typ" value="${esc(typ)}">`}
@@ -956,7 +960,7 @@ function gesamtModal(e){
 }
 function volkPicker(list, sel, hint){
   const staende = sortedStaende().filter(s=>list.some(v=>v.standId===s.id));
-  return `<div class="seg vpick">${list.map(v=>`<label><input type="checkbox" name="volkIds" value="${esc(v.id)}" ${sel.includes(v.id)?"checked":""}><span>${esc(v.name)}<small>${esc(standName(v.standId))}</small></span></label>`).join("")}</div>
+  return `<div class="seg vpick">${[...list].sort(byStandPlatz).map(v=>`<label><input type="checkbox" name="volkIds" value="${esc(v.id)}" ${sel.includes(v.id)?"checked":""}><span>${esc(v.name)}<small>${esc(standName(v.standId))}${platzNr(v)?" · <b>Platz "+platzNr(v)+"</b>":""}</small></span></label>`).join("")}</div>
     <div class="row"><button class="btn ghost" type="button" data-act="pick-all">Alle</button>${staende.map(s=>`<button class="btn ghost" type="button" data-act="pick-stand" data-id="${esc(s.id)}">Alle am ${esc(s.name)}</button>`).join("")}<button class="btn ghost" type="button" data-act="pick-none">Keine</button></div>
     ${hint?`<span class="hint">${hint}</span>`:""}`;
 }
