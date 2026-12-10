@@ -128,6 +128,15 @@ dl.kv dd{margin:0;font-family:var(--f-mono);font-size:.9rem;font-variant-numeric
 .detail{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:18px;align-items:start}
 @media (max-width:760px){.detail{grid-template-columns:1fr}}
 
+.rang{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.rang li{display:grid;grid-template-columns:2.2em minmax(0,1.3fr) minmax(60px,1fr) auto;align-items:center;gap:8px}
+.rang .rn{font-family:var(--f-mono);color:var(--muted);text-align:right}
+.rang .rv{all:unset;cursor:pointer;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.rang .rv small{color:var(--muted);font-size:.78rem}
+.rang .rbar{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.rang .rbar span{display:block;height:100%;background:var(--q-gelb);border-radius:5px}
+.rang .rkg{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+@media (max-width:480px){.rang li{grid-template-columns:1.8em minmax(0,1fr) auto}.rang .rbar{grid-column:2/4;grid-row:2}}
 .tablebox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
 table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:640px}
 th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -809,12 +818,29 @@ function viewBestand(){
   </tbody></table></div>`:`<div class="empty"><p>Noch keine Behandlungen erfasst. Lege bei einem Volk einen Eintrag vom Typ „Behandlung“ an.</p></div>`}`;
 }
 
+function ernteRangliste(list){
+  const m=new Map(); const add=(vid,kg,ant)=>{ if(!vid) return; const r=m.get(vid)||{kg:0,ant:0,n:0}; r.kg+=kg; if(ant) r.ant+=kg; r.n++; m.set(vid,r); };
+  for(const e of list){ if(e.pauschal) (e.volkIds||[]).forEach(v=>add(v,ernteAnteil(e,v),true)); else add(e.volkId,num(e.kg)||0,false); }
+  const rows=[...m.entries()].filter(([,r])=>r.kg>0).sort((a,b)=>b[1].kg-a[1].kg);
+  if(!rows.length) return "";
+  const max=rows[0][1].kg, sum=rows.reduce((a,[,r])=>a+r.kg,0);
+  const ohne=state.voelker.filter(v=>v.status!=="aufgelöst" && !m.has(v.id)).sort(byStandPlatz);
+  const ohneZ=list.filter(e=>e.pauschal && !(e.volkIds||[]).length).reduce((a,e)=>a+(num(e.kg)||0),0);
+  return `<section class="panel"><div class="row"><h3 style="margin:0">Ertrag je Volk ${SZ()}</h3><span class="spacer"></span><span class="sub">Ø ${fmtNum(sum/rows.length)} kg je Volk</span></div>
+    <ol class="rang">${rows.map(([vid,r],i)=>{ const v=state.voelker.find(x=>x.id===vid);
+      return `<li><span class="rn">${i+1}.</span><button type="button" class="rv" ${v?`data-act="open" data-id="${esc(vid)}"`:"disabled"}><b>${esc(volkName(vid))}</b><small>${v?esc(standName(v.standId))+(platzNr(v)?" · Platz "+platzNr(v):""):""}${r.ant?` · ${r.ant>=r.kg-0.001?"":"davon "}${fmtNum(r.ant)} kg anteilig`:""}</small></button>
+      <span class="rbar"><span style="width:${Math.max(2,r.kg/max*100).toFixed(1)}%"></span></span><span class="rkg">${fmtNum(r.kg)} kg</span></li>`; }).join("")}</ol>
+    ${ohne.length?`<p class="sub" style="margin:0">Noch ohne Ernte: ${ohne.map(v=>esc(v.name)).join(", ")}</p>`:""}
+    ${ohneZ?`<p class="sub" style="margin:0">${fmtNum(ohneZ)} kg aus Gesamternten ohne gewählte Völker sind hier nicht verteilt.</p>`:""}
+  </section>`;
+}
 function viewErnte(){
   const alle=state.eintraege.filter(e=>e.typ==="ernte");
   const list=alle.filter(e=>inSZ(e.datum)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
   const byYear={}; alle.forEach(e=>{const y=(e.datum||"").slice(0,4); byYear[y]=(byYear[y]||0)+(num(e.kg)||0);});
   return `<div class="row"><h2>Ernte ${SZ()}</h2><span class="spacer"></span><button class="btn" data-act="ge-new">+ Gesamternte</button><button class="btn" data-act="csv-ernte" ${list.length?"":"disabled"}>Als CSV speichern</button></div>
   ${Object.keys(byYear).length?`<div class="season">${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,kg])=>`<span ${y===SZ()?'style="color:var(--ink)"':""}><b>${fmtNum(kg)}</b>kg in ${esc(y)}</span>`).join("")}</div>`:""}
+  ${ernteRangliste(list)}
   ${list.length?`<div class="tablebox"><table><thead><tr><th>Datum</th><th>Volk</th><th>Stand</th><th>Sorte</th><th class="num">kg</th><th class="num">Wasser %</th><th>Notiz</th></tr></thead><tbody>
   ${list.map(e=>`<tr>${e.pauschal?`<td><button class="btn ghost" style="padding:0;font:inherit;color:var(--accent)" data-act="edit-entry" data-id="${esc(e.id)}">${fmtDate(e.datum)}</button></td>`:`<td>${fmtDate(e.datum)}</td>`}<td>${esc(ernteWer(e))}</td><td>${esc(e.pauschal&&!standById(e.standId)&&e.volkIds?.length?[...new Set(e.volkIds.map(x=>standName((e.vStand||{})[x])))].join(", "):standName(e.standId))}</td><td>${esc(e.sorte||"–")} ${exChip(e)}</td><td class="num">${fmtNum(num(e.kg))}</td><td class="num">${fmtNum(num(e.wasser))}</td><td>${esc(e.notiz||"")}</td></tr>`).join("")}
   </tbody></table></div>`:`<div class="empty"><p>Noch keine Ernte erfasst. Wiegst du pro Volk, lege beim Volk einen Eintrag vom Typ „Ernte“ an. Erntest du mehrere Völker gemeinsam, tippe auf „+ Gesamternte“.</p><button class="btn primary" data-act="ge-new">+ Gesamternte</button></div>`}`;
