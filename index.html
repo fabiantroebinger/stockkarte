@@ -603,7 +603,7 @@ function renderSeason(){
   const kg = ein.filter(e=>e.typ==="ernte").reduce((s,e)=>s+(num(e.kg)||0),0);
   const ds = ein.filter(e=>e.typ==="durchsicht").length;
   const beh = ein.filter(e=>e.typ==="behandlung").length;
-  $("#season").innerHTML = `<span><b>${state.staende.length}</b>Stände</span><span><b>${aktiv}</b>Völker</span><span><b>${ds}</b>Durchsichten</span><span><b>${fmtNum(kg)}</b>kg Honig</span><span><b>${beh}</b>Behandlungen</span>`;
+  $("#season").innerHTML = `<span><b>${state.staende.length}</b>Stände</span><span><b>${aktiv}</b>Völker</span><span><b>${ds}</b>Durchsichten</span><span><b>${fmtNum(kg)}</b>kg Honig</span>${(()=>{const sn=ernteSchnitt(ein); return sn?`<span><b>${fmtNum(sn.kg)}</b>kg Ø je Volk</span>`:"";})()}<span><b>${beh}</b>Behandlungen</span>`;
 }
 const exChip = o => o.beispiel ? `<span class="chip ex">Beispiel</span>` : "";
 
@@ -818,9 +818,15 @@ function viewBestand(){
   </tbody></table></div>`:`<div class="empty"><p>Noch keine Behandlungen erfasst. Lege bei einem Volk einen Eintrag vom Typ „Behandlung“ an.</p></div>`}`;
 }
 
-function ernteRangliste(list){
+function ernteJeVolk(list){
   const m=new Map(); const add=(vid,kg,ant)=>{ if(!vid) return; const r=m.get(vid)||{kg:0,ant:0,n:0}; r.kg+=kg; if(ant) r.ant+=kg; r.n++; m.set(vid,r); };
-  for(const e of list){ if(e.pauschal) (e.volkIds||[]).forEach(v=>add(v,ernteAnteil(e,v),true)); else add(e.volkId,num(e.kg)||0,false); }
+  for(const e of list){ if(e.typ!=="ernte") continue; if(e.pauschal) (e.volkIds||[]).forEach(v=>add(v,ernteAnteil(e,v),true)); else add(e.volkId,num(e.kg)||0,false); }
+  return m;
+}
+// Durchschnitt je Volk mit Ernte (Wirtschaftsvölker); Gesamternten ohne Völker zählen nicht mit
+function ernteSchnitt(list){ const r=[...ernteJeVolk(list).values()].filter(x=>x.kg>0); return r.length ? {kg:r.reduce((a,x)=>a+x.kg,0)/r.length, n:r.length} : null; }
+function ernteRangliste(list){
+  const m=ernteJeVolk(list);
   const rows=[...m.entries()].filter(([,r])=>r.kg>0).sort((a,b)=>b[1].kg-a[1].kg);
   if(!rows.length) return "";
   const max=rows[0][1].kg, sum=rows.reduce((a,[,r])=>a+r.kg,0);
@@ -839,7 +845,7 @@ function viewErnte(){
   const list=alle.filter(e=>inSZ(e.datum)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
   const byYear={}; alle.forEach(e=>{const y=(e.datum||"").slice(0,4); byYear[y]=(byYear[y]||0)+(num(e.kg)||0);});
   return `<div class="row"><h2>Ernte ${SZ()}</h2><span class="spacer"></span><button class="btn" data-act="ge-new">+ Gesamternte</button><button class="btn" data-act="csv-ernte" ${list.length?"":"disabled"}>Als CSV speichern</button></div>
-  ${Object.keys(byYear).length?`<div class="season">${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,kg])=>`<span ${y===SZ()?'style="color:var(--ink)"':""}><b>${fmtNum(kg)}</b>kg in ${esc(y)}</span>`).join("")}</div>`:""}
+  ${Object.keys(byYear).length?`<div class="season">${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,kg])=>`<span ${y===SZ()?'style="color:var(--ink)"':""}><b>${fmtNum(kg)}</b>kg in ${esc(y)}${(()=>{const sn=ernteSchnitt(alle.filter(e=>(e.datum||"").startsWith(y))); return sn?` · Ø ${fmtNum(sn.kg)} kg je Volk (${sn.n} ${sn.n===1?"Volk":"Völker"})`:"";})()}</span>`).join("")}</div>`:""}
   ${ernteRangliste(list)}
   ${list.length?`<div class="tablebox"><table><thead><tr><th>Datum</th><th>Volk</th><th>Stand</th><th>Sorte</th><th class="num">kg</th><th class="num">Wasser %</th><th>Notiz</th></tr></thead><tbody>
   ${list.map(e=>`<tr>${e.pauschal?`<td><button class="btn ghost" style="padding:0;font:inherit;color:var(--accent)" data-act="edit-entry" data-id="${esc(e.id)}">${fmtDate(e.datum)}</button></td>`:`<td>${fmtDate(e.datum)}</td>`}<td>${esc(ernteWer(e))}</td><td>${esc(e.pauschal&&!standById(e.standId)&&e.volkIds?.length?[...new Set(e.volkIds.map(x=>standName((e.vStand||{})[x])))].join(", "):standName(e.standId))}</td><td>${esc(e.sorte||"–")} ${exChip(e)}</td><td class="num">${fmtNum(num(e.kg))}</td><td class="num">${fmtNum(num(e.wasser))}</td><td>${esc(e.notiz||"")}</td></tr>`).join("")}
