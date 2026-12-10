@@ -82,6 +82,7 @@ h3{font-family:var(--f-display);font-weight:500;font-size:1.05rem;margin:0}
 .wstep{display:flex;align-items:center;gap:2px}
 .wstep .btn{width:30px;height:32px;padding:0;font-size:1.05rem;line-height:1}
 .wstep input{width:30px;min-width:0;text-align:center;padding:6px 0;font-family:var(--f-mono)}
+.platz{display:inline-block;font:600 .72rem var(--f-mono);border:1px solid var(--line);background:var(--sunk);border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:2px;color:var(--muted)}
 .qhex.nr{font-weight:700;font-size:.86rem}.qhex.dunkel{color:#fff}.qhex.nr.lang{font-size:.66rem;letter-spacing:-.02em}
 .card .name{font-family:var(--f-display);font-weight:700;font-size:1.15rem;line-height:1.2;overflow-wrap:anywhere}
 .sub{color:var(--muted);font-size:.84rem}
@@ -455,6 +456,17 @@ const volkName = vid => state.voelker.find(v=>v.id===vid)?.name || "Gelöschtes 
 const standById = sid => state.staende.find(s=>s.id===sid);
 const standName = (sid, fallback) => standById(sid)?.name || fallback || "ohne Stand";
 const sortedStaende = () => [...state.staende].sort((a,b)=>(a.art==="wander")-(b.art==="wander") || (a.name||"").localeCompare(b.name||"","de",{numeric:true}));
+// Plätze am Stand (z. B. im Bienenhaus): Völker nach Platz, dann nach Name
+const platzNr = v => { const n=parseInt(v.platz,10); return v.status!=="aufgelöst" && n>0 ? n : null; };
+const byPlatz = (a,b) => (a.status==="aufgelöst")-(b.status==="aufgelöst") || ((platzNr(a)??1e9)-(platzNr(b)??1e9)) || byName(a,b);
+const platzBelegt = (standId, platz, ohneId) => state.voelker.find(v=>v.id!==ohneId && v.standId===standId && platzNr(v)===+platz);
+function platzFeld(standId, val, volkId){
+  const st=standById(standId); const n=Math.min(200, parseInt(st?.plaetze,10)||0);
+  if(!st) return `<input type="hidden" name="platz" value=""><span class="sub">Erst einen Stand wählen.</span>`;
+  if(!n) return inp("platz",val,'type="number" min="1" inputmode="numeric" placeholder="z. B. 1"')+`<span class="hint">Anzahl der Plätze legst du beim Stand fest.</span>`;
+  const cur=parseInt(val,10)||0;
+  return `<select id="f-platz" name="platz"><option value="">– kein fester Platz –</option>${Array.from({length:Math.max(n,cur)},(_,i)=>i+1).map(p=>{ const b=platzBelegt(standId,p,volkId); return `<option value="${p}" ${p===cur?"selected":""}>Platz ${p}${b?` – ${esc(b.name)} (wird getauscht)`:" – frei"}</option>`; }).join("")}</select>`;
+}
 const byName = (a,b) => (a.status==="aufgelöst")-(b.status==="aufgelöst") || (a.name||"").localeCompare(b.name||"","de",{numeric:true});
 // Seit wann steht das Volk am aktuellen Stand (letzter Umzug dorthin)
 const arrivedAt = v => entriesOf(v.id).find(e=>e.typ==="wanderung" && e.nachStandId===v.standId)?.datum;
@@ -562,7 +574,7 @@ function volkCard(v){
   const seit = arrivedAt(v);
   return `<button class="card" data-act="open" data-id="${esc(v.id)}" type="button">
     <div class="head"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""} ${qhexCls(v)}" style="--q-c:${qc?qc[1]:"var(--line)"}" title="${qc?"Königin "+esc(v.koeniginJahr)+", "+qc[0]:"Königin unbekannt"}${v.koeniginNr?", Nr. "+esc(v.koeniginNr):""}">${esc(qhexText(v))}</div>
-    <div style="min-width:0"><div class="name">${esc(v.name)}</div><div class="sub">${esc(v.beute||"Beute ?")}${v.rasse?" · "+esc(v.rasse):""}${v.koeniginNr&&v.koeniginJahr?" · Königin "+esc(v.koeniginJahr):""}${seit?" · hier seit "+fmtDate(seit):""}</div></div></div>
+    <div style="min-width:0"><div class="name">${platzNr(v)?`<span class="platz">Platz ${platzNr(v)}</span>`:""}${esc(v.name)}</div><div class="sub">${esc(v.beute||"Beute ?")}${v.rasse?" · "+esc(v.rasse):""}${v.koeniginNr&&v.koeniginJahr?" · Königin "+esc(v.koeniginJahr):""}${seit?" · hier seit "+fmtDate(seit):""}</div></div></div>
     <dl class="kv">
       <div><dt>Letzte Durchsicht</dt><dd>${d?fmtDate(d.datum):"–"}</dd></div>
       <div><dt>Brutwaben</dt><dd>${esc(d?.brutwaben||"–")}</dd></div>
@@ -603,7 +615,8 @@ function viewVoelker(){
     return `<section class="group"><div class="group-head"><h3><span class="shex ${w?"wander":""}" aria-hidden="true"></span>${esc(g.s?g.s.name:"Ohne Stand")}</h3>
       <span class="sub">${g.s?esc([w?"Wanderstand":"fester Stand", g.s.ort, g.s.tracht?"Tracht: "+g.s.tracht:""].filter(Boolean).join(" · ")):"Diesen Völkern ist noch kein Stand zugeordnet."}</span>${g.s?exChip(g.s):""}
       <span class="spacer"></span>${g.s?`<button class="btn ghost" data-act="umzug-to" data-id="${esc(g.s.id)}">Völker hierher holen</button><button class="btn ghost" data-act="edit-stand" data-id="${esc(g.s.id)}">Stand bearbeiten</button>`:""}</div>
-      ${g.vs.length?`<div class="grid">${[...g.vs].sort(byName).map(volkCard).join("")}</div>`:`<p class="sub" style="margin:0">Hier stehen gerade keine Völker.</p>`}
+      ${g.s && +g.s.plaetze>0 ? (()=>{ const frei=Array.from({length:Math.min(200,+g.s.plaetze)},(_,i)=>i+1).filter(p=>!platzBelegt(g.s.id,p)); return `<p class="sub" style="margin:0">${+g.s.plaetze} Plätze · ${frei.length?"frei: "+frei.map(p=>"Platz "+p).join(", "):"alle belegt"}</p>`; })() : ""}
+      ${g.vs.length?`<div class="grid">${[...g.vs].sort(byPlatz).map(volkCard).join("")}</div>`:`<p class="sub" style="margin:0">Hier stehen gerade keine Völker.</p>`}
     </section>`;}).join("");
   h += `<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><span class="sub" style="max-width:60ch">Alle Daten liegen nur in diesem Browser auf diesem Gerät. Sichere regelmäßig, damit nichts verloren geht und um sie auf ein anderes Gerät zu übertragen. Letzte Sicherung: ${state.lastBackup?fmtDate(state.lastBackup):"noch nie"}.</span><span class="spacer"></span>
     <button class="btn" data-act="backup">Datensicherung speichern</button><label class="btn" style="position:relative">Sicherung einlesen<input type="file" id="restore-file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>`;
@@ -653,7 +666,7 @@ function viewDetail(vid){
   <div class="detail">
     <section class="panel">
       <div class="head row" style="flex-wrap:nowrap"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""} ${qhexCls(v)}" style="--q-c:${qc?qc[1]:"var(--line)"}">${esc(qhexText(v))}</div>
-      <div style="min-width:0"><h2>${esc(v.name)}</h2><div class="sub">${esc(standName(v.standId))}${arrivedAt(v)?" · seit "+fmtDate(arrivedAt(v)):""}</div></div></div>
+      <div style="min-width:0"><h2>${esc(v.name)}</h2><div class="sub">${esc(standName(v.standId))}${platzNr(v)?" · Platz "+platzNr(v):""}${arrivedAt(v)?" · seit "+fmtDate(arrivedAt(v)):""}</div></div></div>
       <dl class="kv">
         <div><dt>Beute</dt><dd>${esc(v.beute||"–")}</dd></div>
         <div><dt>Rasse</dt><dd>${esc(v.rasse||"–")}</dd></div>
@@ -921,6 +934,7 @@ function standModal(s){
       ${F("Name",inp("name",s.name,'required placeholder="z. B. Obstgarten oder Rapsfeld Nord"'),"full")}
       ${F("Art",seg("art",[["fest","fester Stand"],["wander","Wanderstand"]],s.art||"fest"),"full")}
       ${F("Ort / Flurstück",inp("ort",s.ort,'placeholder="z. B. Hinterm Hof, Parz. 412"'))}
+      ${F("Plätze",inp("plaetze",s.plaetze,'type="number" min="0" max="200" inputmode="numeric" placeholder="z. B. 12"')+`<span class="hint">Für Bienenhaus oder Bänke mit festen Plätzen. Leer = keine Plätze.</span>`)}
       ${F("Tracht",inp("tracht",s.tracht,'list="sorten-s" placeholder="z. B. Raps"')+`<datalist id="sorten-s">${SORTEN.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`)}
       ${F("Notiz",`<textarea id="f-snotiz" name="notiz">${esc(s.notiz||"")}</textarea>`,"full")}
     </div>
@@ -944,7 +958,7 @@ function umzugModal(sel, ziel){
 async function moveVolk(v, ziel, datum, notiz, beispiel){
   const von = v.standId||"";
   await store.save("eintraege",{typ:"wanderung", volkId:v.id, datum, vonStandId:von, vonName:standName(von), nachStandId:ziel, nachName:standName(ziel), standId:ziel, ...(notiz?{notiz}:{}), ...(beispiel||v.beispiel?{beispiel:true}:{})});
-  const body={...v, standId:ziel}; delete body.standort; delete body.geaendert;
+  const body={...v, standId:ziel}; delete body.standort; delete body.geaendert; if(ziel!==von) delete body.platz;
   await store.save("voelker", body);
 }
 function volkModal(v){
@@ -953,6 +967,7 @@ function volkModal(v){
     <div class="fields">
       ${F("Name / Nummer",inp("name",v.name,'required placeholder="z. B. Volk 4 oder „Linde“"'),"full")}
       ${F("Stand",`<select id="f-stand" name="standId">${standOptions(v.standId || state.staende.find(s=>s.name===v.standort)?.id)}</select>`+(isNew||!v.standId?"":`<span class="hint">Eine Änderung hier wird als Umzug eingetragen.</span>`))}
+      ${F("Platz",`<div id="platz-slot">${platzFeld(v.standId || state.staende.find(s=>s.name===v.standort)?.id, v.platz, v.id)}</div>`)}
       ${F("Beute",`<select id="f-beute" name="beute">${opts(BEUTEN,v.beute)}</select>`)}
       ${F("Rasse",`<select id="f-rasse" name="rasse">${opts(RASSEN,v.rasse)}</select>`)}
       ${F("Königin Schlupfjahr",inp("koeniginJahr",v.koeniginJahr,'type="number" min="2000" max="2100" inputmode="numeric" placeholder="'+year+'"')+`<span class="hint">Bestimmt die Zeichenfarbe: 1/6 weiß, 2/7 gelb, 3/8 rot, 4/9 grün, 5/0 blau</span>`)}
@@ -3338,6 +3353,7 @@ document.addEventListener("change", ev=>{
     const r=$(`#sheet input[name=typ][value="${ev.target.value}"]`); r&&r.focus();
   }
   if(ev.target.name==="volkIds") updatePickCount();
+  if(ev.target.id==="f-stand" && modalCtx?.kind==="volk"){ const sl=$("#platz-slot"); if(sl) sl.innerHTML=platzFeld(ev.target.value, ev.target.value===(modalCtx.rec.standId||"")?modalCtx.rec.platz:"", modalCtx.rec.id); }
   if(ev.target.name==="vsel"){ ev.target.checked?state.vsel.add(ev.target.value):state.vsel.delete(ev.target.value);
     const n=state.vsel.size, b=$("#treat-sel");
     if(b){ b.disabled=!n; b.textContent = n?`Auswahl behandeln (${n})`:"Völker anhaken zum Behandeln"; } }
@@ -3380,7 +3396,10 @@ document.addEventListener("submit", ev=>{
     const moved = rec.id && (rec.standId||"") !== (d.standId||"") && (rec.standId || !rec.standort);
     closeModal(false); busy(async()=>{
       if(moved) await store.save("eintraege",{typ:"wanderung", volkId:rec.id, datum:todayISO(), vonStandId:rec.standId||"", vonName:standName(rec.standId), nachStandId:d.standId||"", nachName:standName(d.standId), standId:d.standId||""});
-      const id=await store.save("voelker",body); if(!rec.id){ state.volkId=id; render(); } toast(rec.id?"Volk gespeichert":"Volk angelegt"); });
+      let tausch="";
+      if(body.platz && body.status!=="aufgelöst"){ const b=platzBelegt(body.standId||"", body.platz, rec.id);
+        if(b){ const alt=(rec.standId||"")===(body.standId||"") && platzNr(rec) ? String(platzNr(rec)) : ""; const ob={...b, platz:alt}; delete ob.geaendert; await store.save("voelker", ob); tausch=alt?` ${b.name} steht jetzt auf Platz ${alt}.`:` ${b.name} hat jetzt keinen Platz.`; } }
+      const id=await store.save("voelker",body); if(!rec.id){ state.volkId=id; render(); } toast((rec.id?"Volk gespeichert.":"Volk angelegt.")+tausch); });
   } else if(kind==="stand"){
     if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return; }
     const body={...d}; if(rec.beispiel) body.beispiel=true; if(rec.id) body.id=rec.id;
