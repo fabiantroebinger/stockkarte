@@ -478,7 +478,7 @@ const store = {
     if(coll==="artikel" || coll==="lagerbew" || (coll==="verkaeufe" && !rec.verkaeuferId) || (coll==="einstellungen" && (id==="firma"||id==="vk"||id==="lager"))) VKA.bald();
     return id;
   },
-  async remove(coll, id){ state[coll] = state[coll].filter(x=>x.id!==id); Sync.tomb(coll,id); await this.persist(coll); render(); Sync.schedule(); if(coll==="artikel" || coll==="verkaeufe" || coll==="lagerbew") VKA.bald(); },
+  async remove(coll, id){ state[coll] = state[coll].filter(x=>x.id!==id); Sync.tomb(coll,id); await this.persist(coll); render(); Sync.schedule(); if(coll==="artikel" || coll==="verkaeufe" || coll==="lagerbew" || (coll==="buchungen" && VKA.meta().pushed?.[id])) VKA.bald(); },
   async replaceAll(daten, fotos){
     for(const c of COLLS){ state[c] = Array.isArray(daten[c]) ? daten[c] : []; await IDB.put("daten", c, state[c]); }
     for(const u of fotoMap.values()) URL.revokeObjectURL(u); fotoMap.clear(); await IDB.clear("fotos");
@@ -2975,11 +2975,12 @@ function bizClick(act, id, t){
         return state.buchungen.find(x=>x.kategorie==="Eigenverbrauch" && !num(x.betrag) && x.datum===e.datum && !x.egId && /^Eigengebrauch[^:]*: /.test(x.text||"") && (x.text||"").replace(/^Eigengebrauch[^:]*: /,"")===ende); })();
       openModal(`<div class="row"><h2>Eigengebrauch löschen?</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
         <p style="margin:0">${fmtDate(e.datum)} · ${esc(e.pos.map(p=>`${fmtNum(p.m,2)} × ${p.a?.name||"?"}`).join(", "))}${e.zweck?" · "+esc(e.zweck):""}</p>
-        <p class="sub" style="margin:0">Die Ware wird zurück ins Lager gebucht${b?" und der 0-€-Eintrag im Kassabuch entfernt":". Einen passenden Kassabuch-Eintrag hab ich nicht gefunden, den bitte selbst löschen"}.${e.vkId?" Beim Verkäufer bleibt die Meldung als „verbucht“ stehen.":""}</p>
+        <p class="sub" style="margin:0">Die Ware wird zurück ins Lager gebucht${b?" und der 0-€-Eintrag im Kassabuch entfernt":". Einen passenden Kassabuch-Eintrag hab ich nicht gefunden, den bitte selbst löschen"}.${e.vkId?" Beim Verkäufer verschwindet die Meldung beim nächsten Abgleich.":""}</p>
         <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Behalten</button><button class="btn danger" type="button" data-act="eg-do-del" data-id="${esc(id)}">Löschen</button></div>`,{kind:"egdel", rec:{e, b}});
       return true; }
     case "eg-do-del": { const {e,b}=modalCtx.rec; closeModal(false);
-      busy(async()=>{ for(const i of e.ids) await store.remove("lagerbew",i); if(b) await store.remove("buchungen",b.id); toast("Eigengebrauch gelöscht, Ware zurück im Lager"); }); return true; }
+      busy(async()=>{ for(const i of e.ids) await store.remove("lagerbew",i); if(b) await store.remove("buchungen",b.id);
+        if(e.vkId){ VKA.upd(m=>{ (m.pending ||= {})[e.vkId]="gelöscht"; }); VKA.bald(); } toast("Eigengebrauch gelöscht, Ware zurück im Lager"); }); return true; }
     case "eg-add": { const arts=sortArtikel().filter(a=>!a.aus); $("#eg-rows").insertAdjacentHTML("beforeend", egZeile(arts, "", egLager())); $("#eg-rows .egrow:last-child select").selectedIndex=-1; return true; }
     case "l-orte": lagerOrteModal(); return true;
     case "lb-edit": lbModal(id); return true;
@@ -3235,6 +3236,9 @@ const VKA = {
     if(!navigator.onLine){ this.msg="Offline – wird später abgerufen."; return; }
     this.busy=true; const c=vkCfg(); let neu=0;
     try{
+      // gelöschte Eigengebrauch-Meldungen von Verkäufern (Kassabuch-Eintrag trägt deren id) auch beim Verkäufer entfernen
+      const egTot = Object.entries(this.meta().pushed||{}).filter(([id,st])=>st==="verbucht" && Sync.tombs?.buchungen?.[id]).map(([id])=>id);
+      if(egTot.length) this.upd(m=>{ m.pending ||= {}; for(const id of egTot) m.pending[id]="gelöscht"; });
       const tote = Object.keys(Sync.tombs?.verkaeufe||{});
       if(tote.some(id=>this.meta().pushed?.[id]!=="gelöscht")) this.upd(m=>{ m.pushed ||= {}; m.pending ||= {}; for(const id of tote) if(m.pushed[id]!=="gelöscht") m.pending[id]="gelöscht"; });
       const pend = Object.entries(this.meta().pending||{});
