@@ -273,6 +273,10 @@ table.zb td.nr{font-family:var(--f-mono);font-weight:500;white-space:nowrap}
 .ebar{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 20px #0004}
 .ebar .btn{background:transparent;color:var(--bg);border-color:#fff4;padding:6px 10px;font-size:.84rem}
 .ebar .btn:hover{border-color:var(--bg)}
+table.zb .zbck{width:34px;padding-right:0}
+label.zbck{display:flex;align-items:center;justify-content:center;min-width:30px;min-height:30px;cursor:pointer;margin:-6px 0}
+label.zbck input{width:18px;height:18px}
+table.zb tr.sel td{background:color-mix(in srgb, var(--accent) 12%, transparent)}
 .evlog{display:flex;flex-direction:column;gap:4px;font-size:.84rem;max-height:200px;overflow:auto}
 .evlog div{display:flex;gap:10px}.evlog span:first-child{font-family:var(--f-mono);color:var(--muted);flex:none}
 .saisonsel{display:inline-flex;gap:6px;align-items:center;font-size:.82rem;color:var(--muted);font-weight:600}
@@ -417,6 +421,7 @@ const SORTEN = ["Frühtracht","Raps","Obstblüte","Akazie","Linde","Sommertracht
 
 // ---------- Hilfen ----------
 const $ = (s,el=document) => el.querySelector(s);
+const $$ = (s,el=document) => [...el.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const fmtDate = iso => { if(!iso) return "–"; const [y,m,d] = iso.split("-"); return `${d}.${m}.${y}`; };
@@ -429,7 +434,7 @@ function toast(msg){ let t=$(".toast"); if(!t){t=document.createElement("div");t
 
 // ---------- Speicher ----------
 const COLLS = ["staende","voelker","eintraege","serien","einstellungen","koeniginnen","einheiten","buchungen","ablage","artikel","lagerbew","kunden","verkaeufe","geschenke"];
-const state = { staende:[], voelker:[], eintraege:[], serien:[], einstellungen:[], koeniginnen:[], einheiten:[], buchungen:[], ablage:[], artikel:[], lagerbew:[], kunden:[], verkaeufe:[], geschenke:[], saison:null, alleJahre:false, esel:new Set(), eStatus:"alle", eOrt:"alle", zshow:"aktiv", zbStatus:"alle", zbJahr:"alle", zbQ:"", tab:"voelker", volkId:null, filter:"alle", stand:"alle", vstand:"alle", vsel:new Set(), loaded:false, mode:"pending", note:"" };
+const state = { staende:[], voelker:[], eintraege:[], serien:[], einstellungen:[], koeniginnen:[], einheiten:[], buchungen:[], ablage:[], artikel:[], lagerbew:[], kunden:[], verkaeufe:[], geschenke:[], saison:null, alleJahre:false, esel:new Set(), eStatus:"alle", eOrt:"alle", zshow:"aktiv", zbStatus:"alle", zbJahr:"alle", zbSerie:"alle", zbsel:new Set(), zbSicht:[], zbQ:"", tab:"voelker", volkId:null, filter:"alle", stand:"alle", vstand:"alle", vsel:new Set(), loaded:false, mode:"pending", note:"" };
 // ---------- Speicher im Browser (IndexedDB) ----------
 const IDB = {
   db:null,
@@ -1393,7 +1398,11 @@ function viewZuchtbuch(){
   const jahre = [...new Set(all.map(q=>q.jahr).filter(Boolean))].sort().reverse();
   if(state.zbJahr!=="alle" && !jahre.includes(state.zbJahr)) state.zbJahr="alle";
   const q = state.zbQ.trim().toLowerCase();
+  const zbSer = sortSerien(state.serien.filter(s=>all.some(x=>x.serieId===s.id))).reverse();
+  if(state.zbSerie!=="alle" && state.zbSerie!=="ohne" && !zbSer.some(s=>s.id===state.zbSerie)) state.zbSerie="alle";
+  for(const id of [...state.zbsel]) if(!all.some(x=>x.id===id)) state.zbsel.delete(id);
   const list = sortQueens(all.filter(x=>(state.zbStatus==="alle"||x.status===state.zbStatus) && (state.zbJahr==="alle"||x.jahr===state.zbJahr)
+    && (state.zbSerie==="alle" || (state.zbSerie==="ohne" ? !serieById(x.serieId) : x.serieId===state.zbSerie))
     && (!q || [x.nr,x.mutter,x.begattung,x.vater,x.empfaenger,x.notiz,volkName(x.volkId),state.serien.find(s=>s.id===x.serieId)?.name].join(" ").toLowerCase().includes(q))));
   const yr = all.filter(x=>x.jahr===SZ());
   const cnt = k => yr.filter(x=>x.status===k).length;
@@ -1406,20 +1415,71 @@ function viewZuchtbuch(){
     <div class="row">${serienMit.length?`<button class="btn primary" data-act="zb-pick-serie">Aus Serie übernehmen</button>`:""}<button class="btn" data-act="new-queen">Einzeln eintragen</button></div></div>`;
   h += `<div class="season"><span><b>${yr.length}</b>Königinnen ${SZ()}</span><span><b>${cnt("begattet")+cnt("im Volk")+cnt("abgegeben")}</b>begattet</span><span><b>${cnt("im Volk")}</b>im Volk</span><span><b>${cnt("abgegeben")}</b>abgegeben</span><span><b>${cnt("verloren")}</b>verloren</span></div>`;
   h += `<div class="row"><div class="filters">${[["alle","Alle"],...Q_STATUS.map(x=>[x[0],x[1]])].map(([k,l])=>`<button data-act="zb-status" data-id="${esc(k)}" aria-pressed="${state.zbStatus===k}">${esc(l)}</button>`).join("")}</div>
-    <span class="spacer"></span><select id="zbjahr" style="width:auto" aria-label="Jahrgang"><option value="alle">Alle Jahrgänge</option>${jahre.map(j=>`<option ${state.zbJahr===j?"selected":""}>${esc(j)}</option>`).join("")}</select>
+    <span class="spacer"></span>${zbSer.length?`<select id="zbserie" style="width:auto" aria-label="Serie"><option value="alle">Alle Serien</option>${zbSer.map(s=>`<option value="${esc(s.id)}" ${state.zbSerie===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}<option value="ohne" ${state.zbSerie==="ohne"?"selected":""}>ohne Serie</option></select>`:""}<select id="zbjahr" style="width:auto" aria-label="Jahrgang"><option value="alle">Alle Jahrgänge</option>${jahre.map(j=>`<option ${state.zbJahr===j?"selected":""}>${esc(j)}</option>`).join("")}</select>
     <input id="zbq" type="search" placeholder="Suchen: Nr., Linie, Käufer …" value="${esc(state.zbQ)}" aria-label="Zuchtbuch durchsuchen"></div>`;
+  state.zbSicht = list.map(x=>x.id);
   if(!list.length) return h + `<div class="empty"><p>Keine Königinnen in dieser Auswahl.</p></div>`;
-  h += `<div class="tablebox"><table class="zb"><thead><tr><th>Nr.</th><th>Jahrgang</th><th>Serie</th><th>Mutter / Linie</th><th>Begattung</th><th>Status</th><th>Verbleib</th><th class="num">Bewertung</th></tr></thead><tbody>
+  const alleSel = list.every(x=>state.zbsel.has(x.id));
+  h += `<div class="tablebox"><table class="zb"><thead><tr><th class="zbck"><label class="zbck" title="Alle in dieser Liste auswählen"><input type="checkbox" id="zball" ${alleSel?"checked":""} aria-label="Alle ${list.length} auswählen"></label></th><th>Nr.</th><th>Jahrgang</th><th>Serie</th><th>Mutter / Linie</th><th>Begattung</th><th>Status</th><th>Verbleib</th><th class="num">Bewertung</th></tr></thead><tbody>
   ${list.map(x=>{ const st=qStatus(x.status); const avg=qAvg(x); const ser=state.serien.find(s=>s.id===x.serieId);
     const eu = Q_IN_UNIT.includes(x.status) ? unitOfQueen(x.id) : null;
     const verbleib = x.status==="im Volk" ? volkName(x.volkId) : x.status==="abgegeben" ? [x.empfaenger, x.abgabe?fmtDate(x.abgabe):""].filter(Boolean).join(", ") : eu ? "Einheit "+eu.nr+(eu.ort?", "+eu.ort:"") : "";
-    return `<tr data-act="edit-queen" data-id="${esc(x.id)}" tabindex="0">
-      <td class="nr">${esc(x.nr||"–")}</td><td>${qColorDot(x.jahr)} ${esc(x.jahr||"–")}</td><td>${esc(ser?.name||"–")}</td>
+    return `<tr data-act="edit-queen" data-id="${esc(x.id)}" tabindex="0" class="${state.zbsel.has(x.id)?"sel":""}">
+      <td class="zbck"><label class="zbck"><input type="checkbox" name="zbsel" value="${esc(x.id)}" ${state.zbsel.has(x.id)?"checked":""} aria-label="${esc(x.nr||"Königin")} auswählen"></label></td><td class="nr">${esc(x.nr||"–")}</td><td>${qColorDot(x.jahr)} ${esc(x.jahr||"–")}</td><td>${esc(ser?.name||"–")}</td>
       <td>${esc(x.mutter||"–")}</td><td>${esc(x.begattung||"–")}</td>
       <td><span class="chip ${st[2]}">${esc(st[1])}</span> ${exChip(x)}</td><td>${esc(verbleib||"–")}</td>
       <td class="num stars">${avg!=null?fmtNum(avg)+" / 4":"–"}</td></tr>`;}).join("")}
   </tbody></table></div>`;
+  const n=state.zbsel.size;
+  if(n) h += `<div class="ebar" role="toolbar" aria-label="Aktionen für ausgewählte Königinnen"><strong>${n} ausgewählt</strong><span class="spacer"></span>
+    <button class="btn" data-act="zb-units">In Begattungskästchen</button><button class="btn" data-act="zb-del">Löschen</button><button class="btn" data-act="zb-clear">Auswahl aufheben</button></div>`;
+  else h += `<p class="sub" style="margin:0">Tipp: Königinnen links anhaken (oder oben alle), dann kannst du sie in Begattungskästchen setzen oder gemeinsam löschen.</p>`;
   return h;
+}
+
+// Mehrere Königinnen in Begattungskästchen: freie Kästchen wählen, fehlende werden angelegt
+function zbUnitsModal(ids){
+  const qs = sortQueens(ids.map(queenById).filter(Boolean)).reverse().sort((a,b)=>(a.nr||"").localeCompare(b.nr||"","de",{numeric:true}));
+  const ok = qs.filter(q=>Q_IN_UNIT.includes(q.status) && !unitOfQueen(q.id));
+  const drin = qs.filter(q=>unitOfQueen(q.id)).length, sonst = qs.length-ok.length-drin;
+  const frei = sortUnits(state.einheiten.filter(u=>(u.status==="leer"||u.status==="befuellt") && !(u.queenId && queenById(u.queenId))));
+  const orte = [...new Set([...state.einheiten.map(u=>u.ort).filter(Boolean), ...state.serien.map(s=>s.belegstelle).filter(Boolean), ...state.staende.map(s=>s.name)])];
+  const ser = serieById(ok[0]?.serieId);
+  const m = /^(.*?)(\d+)$/.exec(sortUnits(state.einheiten).slice(-1)[0]?.nr||""); const pre = m ? m[1] : "A-";
+  let start=1; while(state.einheiten.some(u=>(u.nr||"").toLowerCase()===(pre+String(start).padStart(2,"0")).toLowerCase())) start++;
+  if(!ok.length){ toast(drin ? "Die ausgewählten Königinnen sitzen schon in Begattungskästchen." : "In Begattungskästchen kommen nur unbegattete oder begattete Königinnen."); return; }
+  openModal(`<div class="row"><h2>In Begattungskästchen</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">${ok.length===1?"1 Königin":ok.length+" Königinnen"}: ${esc(ok.slice(0,12).map(q=>q.nr).join(", "))}${ok.length>12?" …":""}${drin?`<br>${drin} sitzen schon in einem Kästchen und bleiben dort.`:""}${sonst?`<br>${sonst} übersprungen (Status nicht unbegattet/begattet).`:""}</p>
+    ${frei.length?`<div class="field full"><span class="lab">Freie Kästchen zum Zusetzen (${frei.length})</span><div class="seg vpick">${frei.map((u,i)=>`<label><input type="checkbox" name="zbu" value="${esc(u.id)}" ${i<ok.length?"checked":""}><span>${esc(u.nr)}<small>${esc(u.ort||"ohne Standort")} · ${esc(eStat(u.status)[1])}</small></span></label>`).join("")}</div></div>`:`<p class="sub" style="margin:0">Es gibt noch keine freien Begattungskästchen. Sie werden neu angelegt.</p>`}
+    <div class="status" id="zbu-info"></div>
+    <div class="fields">
+      ${F("Datum",inp("datum",todayISO(),'type="date" required'))}
+      <p class="hint field full" style="margin:0" id="zbu-neu-hint">Für neue Kästchen:</p>
+      ${F("Typ",`<select id="f-zbutyp" name="typ">${opts(E_TYPEN,frei[0]?.typ||state.einheiten[0]?.typ||"Apidea",false)}</select>`)}
+      ${F("Standort",inp("ort",frei[0]?.ort||ser?.belegstelle||orte[0]||"",'list="zbuorte" placeholder="Stand oder Belegstelle"')+`<datalist id="zbuorte">${orte.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>`)}
+      ${F("Nummern-Präfix",inp("praefix",pre))}
+      ${F("Erste Nr.",inp("start",String(start),'type="number" min="0" inputmode="numeric"'))}
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Zusetzen</button></div>`,
+  {kind:"zbunits", rec:{}, ids:ok.map(q=>q.id)});
+  zbuInfo();
+}
+function zbuInfo(){ const el=$("#zbu-info"); if(!el || modalCtx?.kind!=="zbunits") return;
+  const n=modalCtx.ids.length, k=Math.min(n, $$('#sheet input[name=zbu]:checked').length), neu=n-k;
+  el.textContent = (k?`${k} in freie Kästchen`:"")+(k&&neu?", ":"")+(neu?`${neu} ${neu===1?"Kästchen wird":"Kästchen werden"} neu angelegt`:"")+".";
+  for(const x of $$('#sheet .field:has(#f-zbutyp), #sheet .field:has(#f-ort), #sheet .field:has(#f-praefix), #sheet .field:has(#f-start), #zbu-neu-hint')) x.style.display = neu ? "" : "none"; }
+
+function zbDelModal(ids){
+  const qs = ids.map(queenById).filter(Boolean); if(!qs.length) return;
+  const inU = qs.filter(q=>unitOfQueen(q.id)).length;
+  const sel = new Set(qs.map(q=>q.id));
+  const ganz = state.serien.filter(s=>{ const k=state.koeniginnen.filter(q=>q.serieId===s.id); return k.length && k.every(q=>sel.has(q.id)); });
+  openModal(`<div class="row"><h2>${qs.length===1?"1 Königin":qs.length+" Königinnen"} löschen?</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p style="margin:0">${esc(qs.slice(0,20).map(q=>q.nr).join(", "))}${qs.length>20?" …":""}</p>
+    <p class="sub" style="margin:0">Die Einträge werden aus dem Zuchtbuch gelöscht. Das lässt sich nicht rückgängig machen.${inU?` ${inU} sitzen in Begattungskästchen, diese werden frei (befüllt).`:""}</p>
+    ${ganz.length?`<div class="field full"><span class="lab">Damit ist die ganze Serie ausgewählt</span><div class="seg vpick">${ganz.map(s=>`<label><input type="checkbox" name="zbdelser" value="${esc(s.id)}"><span>Auch „${esc(s.name)}“ unter Zucht löschen<small>Umlarvtag ${fmtDate(s.umlarvtag)}</small></span></label>`).join("")}</div></div>`:""}
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn danger" type="submit">Endgültig löschen</button></div>`,
+  {kind:"zbdel", rec:{}, ids:qs.map(q=>q.id)});
 }
 
 function queenModal(qx){
@@ -3757,6 +3817,7 @@ document.addEventListener("click", ev=>{
   if(act==="overlay"){ if(ev.target===t) closeModal(); return; }
   if(act==="switch-type") return;
   if(act==="edit-unit" && ev.target.matches("input")) return;
+  if(act==="edit-queen" && ev.target.closest(".zbck")) return;
   ev.preventDefault();
   switch(act){
     case "open": state.volkId=id; render(); window.scrollTo(0,0); break;
@@ -3803,6 +3864,9 @@ document.addEventListener("click", ev=>{
     case "zb-from-serie": serieZbModal(id); break;
     case "zb-pick-serie": { const s=sortSerien(state.serien.filter(x=>num(x.begattet)||num(x.geschluepft))).reverse()[0]; serieZbModal(s?.id); break; }
     case "zb-status": state.zbStatus=id; render(); break;
+    case "zb-clear": state.zbsel.clear(); render(); break;
+    case "zb-units": zbUnitsModal([...state.zbsel]); break;
+    case "zb-del": zbDelModal([...state.zbsel]); break;
     case "zb-csv": zbCsv(); break;
     case "new-units": eBulkModal(); break;
     case "edit-unit": unitModal({...state.einheiten.find(u=>u.id===id)}); break;
@@ -3892,6 +3956,10 @@ document.addEventListener("change", ev=>{
   if(ev.target.id==="saison"){ state.saison = ev.target.value===year ? null : ev.target.value; state.alleJahre=false; render(); }
   if(ev.target.id==="eort"){ state.eOrt=ev.target.value; render(); }
   if(ev.target.id==="zbjahr"){ state.zbJahr=ev.target.value; render(); }
+  if(ev.target.id==="zbserie"){ state.zbSerie=ev.target.value; state.zbsel.clear(); render(); }
+  if(ev.target.name==="zbsel"){ ev.target.checked?state.zbsel.add(ev.target.value):state.zbsel.delete(ev.target.value); render(); }
+  if(ev.target.id==="zball"){ for(const id of state.zbSicht) ev.target.checked?state.zbsel.add(id):state.zbsel.delete(id); render(); }
+  if(ev.target.name==="zbu") zbuInfo();
   if(ev.target.id==="f-zbserie" && modalCtx?.kind==="zbbulk"){ serieZbModal(ev.target.value); }
   if(ev.target.id==="vstand"){ state.vstand=ev.target.value; render(); }
   if(ev.target.id==="f-fotos"){ const files=[...ev.target.files]; ev.target.value=""; addPhotos(files); }
@@ -4004,6 +4072,28 @@ document.addEventListener("submit", ev=>{
       state.nfcFrei=(state.nfcFrei||[]).filter(c=>c!==rec.code);
       toast("Aufkleber zugeordnet"); nfcOeffnen({kind:t==="v"?"volk":"unit", rec:state[coll].find(x=>x.id===zid)});
     });
+  } else if(kind==="zbunits"){
+    const ids=modalCtx.ids; const chosen=$$('#sheet input[name=zbu]:checked').map(i=>i.value).slice(0, ids.length);
+    const datum=d.datum||todayISO(); const neuN=ids.length-chosen.length;
+    if(neuN && !d.praefix && !d.start){ toast("Bitte Präfix oder erste Nummer für die neuen Kästchen eingeben."); return; }
+    closeModal(false);
+    busy(async()=>{ const used=new Set(state.einheiten.map(u=>(u.nr||"").toLowerCase())); let nrI=parseInt(d.start||"1",10)||1, i=0, neu=0;
+      for(const qid of ids){ const q=queenById(qid); if(!q) continue; let uid=chosen[i++];
+        if(!uid){ let nr; do{ nr=(d.praefix||"")+String(nrI++).padStart(2,"0"); }while(used.has(nr.toLowerCase())); used.add(nr.toLowerCase());
+          uid=await store.save("einheiten",{nr, typ:d.typ||"Apidea", ort:d.ort||"", status:"befuellt", befuelltAm:datum, zyklen:0, verlauf:[{datum, text:"angelegt"}]}); neu++; }
+        await eKoppeln(q, uid, datum); }
+      state.zbsel.clear(); render();
+      toast(`${ids.length===1?"1 Königin":ids.length+" Königinnen"} zugesetzt${neu?`, ${neu} ${neu===1?"Kästchen":"Kästchen"} neu angelegt`:""}`); });
+  } else if(kind==="zbdel"){
+    const ids=modalCtx.ids; const sers=$$('#sheet input[name=zbdelser]:checked').map(i=>i.value);
+    closeModal(false);
+    busy(async()=>{ const t=todayISO(); let n=0;
+      for(const id of ids){ const q=queenById(id); if(!q) continue;
+        for(const o of state.einheiten.filter(u=>u.queenId===id)){ const u={...o}; delete u.geaendert; delete u.queenId; delete u.zelleAm; delete u.schlupfAm; delete u.begattetAm; delete u.serieId; u.status="befuellt"; u.befuelltAm=t; u.verlauf=withLog(u,t,`Königin ${q.nr} aus dem Zuchtbuch gelöscht`); await store.save("einheiten",u); }
+        await store.remove("koeniginnen", id); n++; }
+      for(const sid of sers) await store.remove("serien", sid);
+      state.zbsel.clear(); render();
+      toast(`${n===1?"1 Königin":n+" Königinnen"} gelöscht${sers.length?`, ${sers.length===1?"1 Serie":sers.length+" Serien"} gelöscht`:""}`); });
   } else if(kind==="unit"){
     if(!d.nr){ toast("Bitte eine Nummer eingeben."); return; }
     if(state.einheiten.some(u=>u.id!==rec.id && (u.nr||"").toLowerCase()===d.nr.toLowerCase())){ toast(`Die Nummer ${d.nr} gibt es schon.`); return; }
