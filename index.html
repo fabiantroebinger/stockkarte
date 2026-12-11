@@ -106,6 +106,7 @@ dl.kv dd{margin:0;font-family:var(--f-mono);font-size:.9rem;font-variant-numeric
 .gbody{flex:1;min-width:0;cursor:pointer}
 .gtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.gtop b{font-family:var(--f-mono);font-weight:500}.gname{font-weight:600}
 .gkonf{white-space:pre-wrap;font-size:.9rem;margin:3px 0 2px}
+.gang>div{display:flex;gap:8px;align-items:baseline}.gang{margin-bottom:6px}
 .garow{display:grid;grid-template-columns:minmax(0,1fr) 36px 56px 36px 32px;gap:4px;align-items:center;margin-bottom:6px}
 .garow .ganame{overflow-wrap:anywhere}.garow .btn{padding:4px 0;min-width:0}.garow input{text-align:center;padding:6px 2px}
 #ga-add{margin-top:2px}
@@ -297,6 +298,12 @@ html,body{overflow-x:clip;max-width:100%}
 @media (max-width:480px){.bewz{grid-template-columns:auto 56px minmax(0,1fr)}.bewz .be{display:none}}
 .vnav{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
 .vnav .btn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.vnav .btn:last-child{justify-self:end}.vnav .btn:first-child{justify-self:start}
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:2px}
+.pcard .pname{font-weight:600;overflow-wrap:anywhere;line-height:1.25}
+.pcard .ppreis{font-family:var(--f-mono);font-size:1.45rem;font-variant-numeric:tabular-nums;color:var(--accent);margin-top:auto;padding-top:6px}
+.pcard .pein{font-size:.8rem;color:var(--muted)}
+.pcard .plager{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.78rem;color:var(--muted);border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.pcard .plager .leer{color:var(--bad)}
 .egrow{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:6px;margin-bottom:6px}
 .posrow input,.posrow select{padding:7px 8px;font-size:.88rem;min-width:0}
 .posrow .btn{padding:4px 8px}
@@ -879,8 +886,8 @@ function viewErnte(){
   ${Object.keys(byYear).length?`<div class="season">${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,kg])=>`<span ${y===SZ()?'style="color:var(--ink)"':""}><b>${fmtNum(kg)}</b>kg in ${esc(y)}${(()=>{const sn=ernteSchnitt(alle.filter(e=>(e.datum||"").startsWith(y))); return sn?` · Ø ${fmtNum(sn.kg)} kg je Volk (${sn.n} ${sn.n===1?"Volk":"Völker"})`:"";})()}</span>`).join("")}</div>`:""}
   ${ernteSorten(list)}
   ${ernteRangliste(list)}
-  ${list.length?`<div class="tablebox"><table><thead><tr><th>Datum</th><th>Volk</th><th>Stand</th><th>Sorte</th><th class="num">kg</th><th class="num">Wasser %</th><th>Notiz</th></tr></thead><tbody>
-  ${list.map(e=>`<tr>${e.pauschal?`<td><button class="btn ghost" style="padding:0;font:inherit;color:var(--accent)" data-act="edit-entry" data-id="${esc(e.id)}">${fmtDate(e.datum)}</button></td>`:`<td>${fmtDate(e.datum)}</td>`}<td>${esc(ernteWer(e))}</td><td>${esc(e.pauschal&&!standById(e.standId)&&e.volkIds?.length?[...new Set(e.volkIds.map(x=>standName((e.vStand||{})[x])))].join(", "):standName(e.standId))}</td><td>${esc(e.sorte||"–")} ${exChip(e)}</td><td class="num">${fmtNum(num(e.kg))}</td><td class="num">${fmtNum(num(e.wasser))}</td><td>${esc(e.notiz||"")}</td></tr>`).join("")}
+  ${list.length?`<div class="tablebox"><table><thead><tr><th>Datum</th><th>Volk</th><th>Stand</th><th>Sorte</th><th class="num">kg</th><th class="num">Wasser %</th><th>Notiz</th><th></th></tr></thead><tbody>
+  ${list.map(e=>`<tr data-act="edit-entry" data-id="${esc(e.id)}" tabindex="0" style="cursor:pointer"><td>${fmtDate(e.datum)}</td><td>${esc(ernteWer(e))}</td><td>${esc(e.pauschal&&!standById(e.standId)&&e.volkIds?.length?[...new Set(e.volkIds.map(x=>standName((e.vStand||{})[x])))].join(", "):standName(e.standId))}</td><td>${esc(e.sorte||"–")} ${exChip(e)}</td><td class="num">${fmtNum(num(e.kg))}</td><td class="num">${fmtNum(num(e.wasser))}</td><td>${esc(e.notiz||"")}</td><td class="sub" style="color:var(--accent);white-space:nowrap">Bearbeiten ›</td></tr>`).join("")}
   </tbody></table></div>`:`<div class="empty"><p>Noch keine Ernte erfasst. Wiegst du pro Volk, lege beim Volk einen Eintrag vom Typ „Ernte“ an. Erntest du mehrere Völker gemeinsam, tippe auf „+ Gesamternte“.</p><button class="btn primary" data-act="ge-new">+ Gesamternte</button></div>`}`;
 }
 
@@ -3274,6 +3281,7 @@ const VKA = {
       if(this.meta().pubSig!==sig){ await gas(c.url, {admin:c.admin, action:"publish", ...k, bis:r.jetzt}); this.upd(m=>{ m.pubSig=sig; m.pubAt=new Date().toISOString(); }); if(laut) toast("Preisliste und Lagerstand an die Verkäufer gesendet"); }
       this.msg="";
       try{ if(await this.gSync(c) && state.tab==="verkauf" && !modalCtx) render(); G.fehler=""; }catch(e){ G.fehler=G.fehlerText(e); }
+      await bestSync();
       if(neu) toast(`${neu===1?"1 Verkauf":neu+" Verkäufe"} von Verkäufern übernommen`); else if(laut) toast("Abgerufen, nichts Neues.");
     }catch(e){ this.msg = e.code==="admin" ? "Der Admin-Schlüssel stimmt nicht." : "Schnittstelle nicht erreichbar: "+errText(e); if(laut) toast(this.msg); }
     finally{ this.busy=false; if(state.tab==="verkauf" && (state.vSub==="vk"||state.vSub==="geschenke") && !modalCtx) render(); if(this.again){ this.again=false; setTimeout(()=>this.run(),500); } }
@@ -3390,9 +3398,10 @@ function vkRender(){
   let h = VKS.msg ? `<div class="status ${VKS.gesperrt||VKS.st==="fehler"?"warn":""}">${esc(VKS.msg)}</div>` : "";
   if(!VKS.d.ich){ v.innerHTML = h + `<div class="empty"><p>${VKS.gesperrt?"Ohne gültigen Zugang kannst du keine Verkäufe eintragen.":VKS.busy||!VKS.msg?"Verbinde mit der Imkerei …":"Noch keine Verbindung. Sobald das Handy Netz hat, geht's los."}</p><div class="row"><button class="btn" data-act="vk-sync">Erneut versuchen</button><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div></div>`; return; }
   const list=vkListe(); const jahr=list.filter(x=>String(x.datum).startsWith(year) && x.status!=="storniert" && x.typ==="rechnung");
-  const gOffen=gListe(false).filter(g=>!g.erledigt).length; const bOffen=gListe(true).filter(g=>!g.erledigt).length; const gt=VKS.tab==="geschenke"||VKS.tab==="bestellungen"; const lt=VKS.tab==="lager";
-  h += `<div class="row"><div><h2 style="margin:0">Verkauf für ${esc(f.name||"die Imkerei")}</h2><div class="sub">angemeldet als ${esc(VKS.d.ich.name)} · Kürzel ${esc(VKS.d.ich.kz)}</div></div><span class="spacer"></span>${gt||lt?"":`<button class="btn" data-act="eg-new" ${VKS.gesperrt?"disabled":""}>Eigengebrauch</button><button class="btn primary" data-act="vk-neu" ${VKS.gesperrt?"disabled":""}>+ Verkauf</button>`}</div>
-  <div class="filters"><button data-act="vk-tab" data-id="verkauf" aria-pressed="${!gt&&!lt}">Meine Verkäufe</button>${mehrLager()?`<button data-act="vk-tab" data-id="lager" aria-pressed="${lt}">Lagerstand</button>`:""}<button data-act="vk-tab" data-id="bestellungen" aria-pressed="${VKS.tab==="bestellungen"}">Bestellungen${bOffen?` (${bOffen})`:""}</button><button data-act="vk-tab" data-id="geschenke" aria-pressed="${VKS.tab==="geschenke"}">Geschenk-Bestellungen${gOffen?` (${gOffen})`:""}</button></div>`;
+  const gOffen=gListe(false).filter(g=>!g.erledigt).length; const bOffen=gListe(true).filter(g=>!g.erledigt).length; const gt=VKS.tab==="geschenke"||VKS.tab==="bestellungen"; const lt=VKS.tab==="lager"; const pt=VKS.tab==="preise";
+  h += `<div class="row"><div><h2 style="margin:0">Verkauf für ${esc(f.name||"die Imkerei")}</h2><div class="sub">angemeldet als ${esc(VKS.d.ich.name)} · Kürzel ${esc(VKS.d.ich.kz)}</div></div><span class="spacer"></span>${gt||lt||pt?"":`<button class="btn" data-act="eg-new" ${VKS.gesperrt?"disabled":""}>Eigengebrauch</button><button class="btn primary" data-act="vk-neu" ${VKS.gesperrt?"disabled":""}>+ Verkauf</button>`}</div>
+  <div class="filters"><button data-act="vk-tab" data-id="verkauf" aria-pressed="${!gt&&!lt&&!pt}">Meine Verkäufe</button><button data-act="vk-tab" data-id="preise" aria-pressed="${pt}">Preisliste</button>${mehrLager()?`<button data-act="vk-tab" data-id="lager" aria-pressed="${lt}">Lagerstand</button>`:""}<button data-act="vk-tab" data-id="bestellungen" aria-pressed="${VKS.tab==="bestellungen"}">Bestellungen${bOffen?` (${bOffen})`:""}</button><button data-act="vk-tab" data-id="geschenke" aria-pressed="${VKS.tab==="geschenke"}">Geschenk-Bestellungen${gOffen?` (${gOffen})`:""}</button></div>`;
+  if(pt){ v.innerHTML = h + vkPreisliste() + `<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`; return; }
   if(lt){ v.innerHTML = h + vkLagerView() + `<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`; return; }
   if(gt){ v.innerHTML = h + viewGeschenke() + `<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`; return; }
   h += `
@@ -3402,6 +3411,14 @@ function vkRender(){
   </tbody></table></div>`:`<div class="empty"><p>Noch keine Verkäufe. Tippe auf „+ Verkauf“, wähle die Artikel, und gib dem Kunden auf Wunsch die Rechnung als PDF.</p></div>`}
   <div class="row"><span class="sub">Du siehst nur deine eigenen Verkäufe. Fehler? Bitte beim Imker melden, er kann stornieren.</span><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`;
   v.innerHTML=h;
+}
+function vkPreisliste(){
+  const arts=sortArtikel().filter(a=>!a.aus); const L=lagerListe(); const vp=firma().verpPreise||{};
+  if(!arts.length) return `<div class="empty"><p>Noch keine Preisliste. Sobald der Imker Artikel anlegt, stehen sie hier.</p></div>`;
+  return `<p class="sub" style="margin:0">Preise brutto${ustAn()?" inkl. USt":""}. Stand: ${VKS.d.stand?new Date(VKS.d.stand).toLocaleString("de-AT",{dateStyle:"short",timeStyle:"short"}):"–"}</p>
+  <div class="plist">${arts.map(a=>`<div class="pcard"><div class="pname">${esc(a.name)}</div><div class="ppreis">${num(a.preis)?eur(num(a.preis)):"–"}</div><div class="pein">je ${esc(a.einheit||"Stk")}${a.nr?` · Nr. ${esc(a.nr)}`:""}</div>
+    ${L.length?`<div class="plager">${L.map(l=>{ const b=vkBestand(l.id,a.id); return `<span class="${b<=0?"leer":""}">${esc(l.name)}: ${fmtNum(b,2)}</span>`; }).join("")}</div>`:""}</div>`).join("")}</div>
+  ${Object.keys(vp).length?`<section class="panel"><h3 style="margin:0">Geschenk-Verpackung</h3><div class="plist">${G_VERP.filter(v=>vp[v]).map(v=>`<div class="pcard"><div class="pname">${esc(v)}</div><div class="ppreis">${eur(vp[v])}</div></div>`).join("")}</div></section>`:""}`;
 }
 function vkLagerView(){
   const L=lagerListe(); const arts=sortArtikel();
@@ -3507,7 +3524,7 @@ const G = {
     const rec={...g, geaendert:new Date().toISOString()};
     if(VK){ this.vk.list=this.vk.list.filter(x=>x.id!==rec.id); if(!rec.geloescht) this.vk.list.push(rec); this.vk.pend[rec.id]=rec; this.vkSave(); vkRender(); VKS.sync(); return; }
     if(rec.geloescht) await store.remove("geschenke", rec.id); else await store.save("geschenke", rec);
-    VKA.gQueue(rec.id);
+    VKA.gQueue(rec.id); await bestSync();
   },
   // Verkäufer-Handy: eigene Änderungen senden, alle Bestellungen holen
   async vkSync(){
@@ -3539,7 +3556,7 @@ function gZeile(g, heute){
   return `<div class="gitem${g.erledigt?" done":""}">
     <button class="gcheck" data-act="g-tick" data-id="${esc(g.id)}" aria-pressed="${!!g.erledigt}" aria-label="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}" title="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}">${g.erledigt?"✓":""}</button>
     <div class="gbody" data-act="g-edit" data-id="${esc(g.id)}" tabindex="0">
-      <div class="gtop">${g.typ==="bestellung"?"":`<b>${fmtNum(num(g.menge)||0,2)} ×</b>`}<span class="gname">${esc(g.name)}</span>${g.verp?`<span class="chip serie">${esc(g.verp)}</span>`:""}${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}</div>
+      <div class="gtop">${g.typ==="bestellung"?"":`<b>${fmtNum(num(g.menge)||0,2)} ×</b>`}<span class="gname">${esc(g.name)}</span>${g.verp?`<span class="chip serie">${esc(g.verp)}</span>`:""}${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}${g.typ!=="bestellung"&&gSetPreis(g)>0&&!(g.bez&&g.erledigt)?`<span class="chip mut">${eur(gSetPreis(g))}${(num(g.menge)||1)!==1?" je Set":""}</span>`:""}${g.bez&&g.erledigt?`<span class="chip ok">bezahlt ${eur(g.bez.betrag)} ${g.bez.zahlung==="bank"?"Bank":"bar"}</span>`:""}</div>
       ${gArtText(g)?`<div class="gkonf"><b>${esc(gArtText(g))}</b></div>`:""}${g.konfig?`<div class="gkonf">${esc(g.konfig)}</div>`:""}
       ${info?`<div class="sub">${info}</div>`:""}
     </div></div>`;
@@ -3552,11 +3569,11 @@ function viewGeschenke(){
   const sum=new Map(); offen.forEach(g=>{ const k=gSetKey(g); sum.set(k,(sum.get(k)||0)+(num(g.menge)||0)); });
   const bedarf=new Map(); offen.forEach(g=>(g.artikel||[]).forEach(x=>{ const n=(num(x.menge)||0)*(num(g.menge)||0); if(n>0){ const k=x.id; const o=bedarf.get(k)||{name:x.name||artikelById(x.id)?.name||"?", n:0}; o.n+=n; bedarf.set(k,o); } }));
   return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}
-  <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span><button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button></div>
+  <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span>${!B&&!VK?`<button class="btn" data-act="g-verp">Verpackungspreise</button>`:""}<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button></div>
   ${offen.length && f!=="erledigt"?(B ? (bedarf.size?`<div class="status"><b>Offen zu liefern:</b> ${[...bedarf.values()].map(o=>`${fmtNum(o.n,2)} × ${esc(o.name)}`).join(" · ")}</div>`:"")
     : `<div class="status"><b>Herzurichten:</b> ${[...sum].map(([k,n])=>`${fmtNum(n,2)} ${n===1?"Set":"Sets"}: ${esc(k)}`).join(" · ")}${bedarf.size?`<br><b>Dafür brauchst du:</b> ${[...bedarf.values()].map(o=>`${fmtNum(o.n,2)} × ${esc(o.name)}`).join(" · ")}`:""}</div>`):""}
   ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${B?(f==="erledigt"?"Noch keine erledigten Bestellungen.":"Keine offenen Bestellungen. Tippe auf „+ Bestellung“, trag Kunde und Artikel ein und hake die Bestellung ab, sobald sie geliefert bzw. abgeholt ist."):f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button>`:""}</div>`}
-  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} Abhaken bucht nichts ab. ${B?"Mit „Rechnung erstellen“ in der Bestellung übernimmst du die Artikel direkt in eine Rechnung.":"Den Verkauf selbst bitte wie gewohnt als Rechnung eintragen."}</p>`;
+  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} ${B?"Beim Abhaken kannst du „bezahlt“ ankreuzen: Dann kommt der Betrag ins Kassabuch und die Ware wird vom Lager abgebucht, ganz ohne Rechnung. Braucht der Kunde eine Rechnung, nimm „Rechnung erstellen“ in der Bestellung.":"Abhaken bucht nichts ab. Den Verkauf selbst bitte wie gewohnt als Rechnung eintragen."}</p>`;
 }
 function gModal(g){
   const isNew=!g.id; const B=g.typ==="bestellung";
@@ -3570,18 +3587,83 @@ function gModal(g){
       ${vorl.length?F("Vorlage übernehmen",`<div class="gvorl">${vorl.map((v,i)=>`<button type="button" class="btn" data-act="g-vorl" data-id="${i}">${esc(v.label.slice(0,70))}${v.verp?" · "+esc(v.verp):""}</button>`).join("")}</div>`,"full"):""}
       ${F(B?"Bestellte Artikel":"Artikel im Set",gaFeld(Array.isArray(g.artikel)?g.artikel:[], B),"full")}
       ${F("Weiteres / Hinweise",`<textarea id="f-konfig" name="konfig" rows="2" placeholder="${B?"z. B. Lieferadresse, bezahlt im Voraus, anrufen vor Lieferung":"z. B. Bienenwachskerze, Schleife gold, Kärtchen „Alles Gute“"}">${esc(g.konfig||"")}</textarea>`,"full")}
-      ${B?"":F("Verpackung",seg("verp",[["","ohne"],...G_VERP.map(v=>[v,v])],g.verp||""),"full")}
+      ${B?"":F("Verpackung",seg("verp",[["","ohne"],...G_VERP.map(v=>[v,verpPreis(v)?`${v} (${eur(verpPreis(v))})`:v])],g.verp||""),"full")}
+      ${B?"":F("Angebot / Preis",`<div id="g-angebot">${gAngebotHtml({...g, preis:g.preis??null})}</div>${F("Preis je Set (€)",inp("gpreis",g.preis!=null?fmtEin(g.preis):"",`inputmode="decimal" placeholder="${fmtEin(gSetCalc(g.artikel||[], g.verp))}"`)+`<span class="hint">Leer lassen = laut Preisliste. Zum Runden einfach eintragen, z. B. 15,00.</span>`)}`,"full")}
       ${F("Abholung / Lieferung bis",inp("bis",g.bis,'type="date"'))}
       ${F("Telefon",inp("tel",g.tel,'type="tel" placeholder="optional"'))}
       ${F("Erledigt",`<label class="gerl"><input type="checkbox" name="erledigt" value="1" ${g.erledigt?"checked":""}> ${B?"geliefert / abgeholt":"verkauft / abgeholt"}</label>`,"full")}
+      ${(()=>{ const an = g.bez ? true : (!B && g._neuErl!==false && !g._altErl); const soll = B?gPreis(g.artikel||[]):gGesamt(g); return `<div id="bez-best" class="fields full" style="grid-column:1/-1;${g.erledigt?"":"display:none"}">
+        ${F(B?"Bezahlt ohne Rechnung":"Bezahlt",`<label class="gerl"><input type="checkbox" name="bbez" value="1" ${an?"checked":""}> bezahlt, ins Kassabuch${VK?" (beim Imker)":""} und vom Lager abbuchen</label><span class="hint">${B?"Nur ankreuzen, wenn du keine Rechnung erstellst. Mit Rechnung bucht die Rechnung.":"Nicht ankreuzen, wenn du dafür eine Rechnung schreibst."}</span>`,"full")}
+        <div id="bez-best2" class="fields full" style="grid-column:1/-1;${an?"":"display:none"}">
+          ${F("Betrag (€)",inp("bbetrag",g.bez?fmtEin(g.bez.betrag):"",`inputmode="decimal" placeholder="${fmtEin(soll)}"`)+`<span class="hint">Leer lassen = ${B?"Summe laut Preisliste":"Gesamtpreis"}: <b id="bpreis">${eur(soll)}</b></span>`)}
+          ${F("Zahlung",seg("bzahlung",[["bar","bar"],["bank","Bank / Karte"]],g.bez?.zahlung||"bar"))}
+          ${F("Bezahlt am",`<input type="date" name="bdatum" value="${esc(g.bez?.datum||todayISO())}">`)}
+          ${mehrLager()?F("Aus Lager",lagerSelect("blager",g.bez?.lagerId||letztesLager())):""}
+        </div></div>`; })()}
     </div>
     <div id="confirm-slot"></div>
     <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="g-ask-del">Löschen</button>`:""}${B&&!isNew&&(!VK||!VKS.gesperrt)?`<button class="btn" type="button" data-act="g-rech">Rechnung erstellen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"geschenk", rec:g, vorl});
 }
-function gaOpt(){ const drin=new Set([...document.querySelectorAll("#ga-rows .garow")].map(r=>r.dataset.id)); document.querySelectorAll("#ga-add option").forEach(o=>{ if(o.value) o.disabled=drin.has(o.value); }); }
+const gPreis = liste => r2(liste.reduce((s,x)=>s+(num(x.menge)||0)*(num(artikelById(x.id)?.preis)||0),0));
+// Geschenk-Preis: Artikel laut Preisliste + Verpackung = Preis je Set (überschreibbar), × Menge = Gesamt
+const verpPreis = v => v ? (num(firma().verpPreise?.[v])||0) : 0;
+const gSetCalc = (art, verp) => r2(gPreis(art)+verpPreis(verp));
+const gSetPreis = g => g.preis!=null && g.preis!=="" ? num(g.preis) : gSetCalc(g.artikel||[], g.verp);
+const gGesamt = g => r2(gSetPreis(g)*(g.typ==="bestellung"?1:(num(g.menge)||1)));
+function gFormLesen(){ const f=formData(); return {typ:modalCtx?.rec?.typ, artikel:gaLesen(), verp:f.verp||"", menge:num(f.menge)||1, preis:f.gpreis?num(f.gpreis):null}; }
+function gAngebotHtml(g){
+  const zeilen=(g.artikel||[]).filter(x=>num(x.menge)>0).map(x=>{ const a=artikelById(x.id); const p=num(a?.preis)||0; return `<div><span>${fmtNum(num(x.menge),2)} × ${esc(a?.name||x.name||"?")}</span><span class="spacer"></span><span>${p?"à "+eur(p)+" = ":""}<b>${eur(r2(p*num(x.menge)))}</b></span></div>`; });
+  if(g.verp) zeilen.push(`<div><span>Verpackung ${esc(g.verp)}</span><span class="spacer"></span><b>${eur(verpPreis(g.verp))}</b></div>`);
+  const calc=gSetCalc(g.artikel||[], g.verp), set=g.preis!=null?g.preis:calc, m=num(g.menge)||1;
+  return `${zeilen.length?`<div class="evlog gang">${zeilen.join("")}<div style="border-top:1px solid var(--line)"><span>Summe je Set laut Preisliste</span><span class="spacer"></span><b>${eur(calc)}</b></div></div>`:`<span class="hint">Wähle Artikel aus, dann siehst du hier die Preise.</span>`}
+    <div class="row" style="justify-content:flex-end"><strong>${m!==1?`${fmtNum(m,2)} × ${eur(set)} = `:""}Gesamt ${eur(r2(set*m))}</strong></div>`;
+}
+// Bestellung „bezahlt ohne Rechnung“: Kassabuch-Einnahme (id "best-<id>") und Lager-Abgänge (bestId) passend halten. Nur beim Imker.
+let bestLaeuft=false;
+async function bestSync(){
+  if(VK || bestLaeuft) return; bestLaeuft=true;
+  try{
+    const orders=new Map(G.list().map(g=>[g.id,g]));
+    for(const g of orders.values()) await bestVerbuche(g);
+    for(const b of state.buchungen.filter(x=>x.bestId && !orders.has(x.bestId))) await store.remove("buchungen",b.id);
+    for(const m of state.lagerbew.filter(x=>x.bestId && !orders.has(x.bestId))) await store.remove("lagerbew",m.id);
+  } finally { bestLaeuft=false; }
+}
+async function bestVerbuche(g){
+  const bid="best-"+g.id; const b=state.buchungen.find(x=>x.id===bid); const lbs=state.lagerbew.filter(m=>m.bestId===g.id);
+  if(!g.bez || !g.erledigt){ if(b) await store.remove("buchungen",bid); for(const m of lbs) await store.remove("lagerbew",m.id); return; }
+  const tomb=Sync.tombs?.buchungen?.[bid]; if(!b && tomb && tomb>=(g.geaendert||"")) return;   // im Kassabuch bewusst gelöscht
+  const z=g.bez, datum=z.datum||g.erledigt||todayISO(), wer=g.von?` (${g.von})`:"";
+  const B=g.typ==="bestellung", sets=B?1:(num(g.menge)||1);
+  const text = B ? `Bestellung ${g.name}${wer}: ${gArtText(g)||g.konfig||""}` : (()=>{ const inh=[gArtText(g), g.verp].filter(Boolean).join(", ")||g.konfig||""; return `Geschenk ${g.name}${wer}: ${sets!==1?`${fmtNum(sets,2)} Sets (${inh})`:inh}`; })();
+  const soll={art:"einnahme", datum, betrag:r2(num(z.betrag)||0), zahlung:z.zahlung==="bank"?"bank":"bar", text, kategorie:b?.kategorie||"Honigverkauf", bestId:g.id};
+  if(!b || Object.keys(soll).some(k=>b[k]!==soll[k])){
+    const body={...(b||{}), ...soll, id:bid, dateien:b?.dateien||[], ust:b?.ust??(num(artikelById(g.artikel?.[0]?.id)?.ust)??0)};
+    if(!b || String(b.datum).slice(0,4)!==String(datum).slice(0,4)) body.nr=nextBNr(datum);
+    await store.save("buchungen", body);
+  }
+  const lid=z.lagerId&&z.lagerId!==HAUPT?z.lagerId:undefined;
+  const sollL=(g.artikel||[]).filter(x=>artikelById(x.id) && num(x.menge)>0).map(x=>({artikelId:x.id, menge:-r2(num(x.menge)*sets)}));
+  const sig=a=>a.map(x=>x.artikelId+":"+x.menge).sort().join("|")+"|"+datum+"|"+(lid||"");
+  const ist=lbs.map(m=>({artikelId:m.artikelId, menge:num(m.menge)})); const istSig=sig(ist).replace(/\|[^|]*\|[^|]*$/,"")+"|"+(lbs[0]?.datum||"")+"|"+(lbs[0]?.lagerId||"");
+  if(sig(sollL)!==istSig){
+    for(const m of lbs) await store.remove("lagerbew",m.id);
+    for(const x of sollL) await store.save("lagerbew",{datum, artikelId:x.artikelId, art:"abgang", menge:x.menge, bestId:g.id, ...(lid?{lagerId:lid}:{}), text:`${B?"Bestellung":"Geschenk"} ${g.name}${wer}`});
+  }
+}
+function gaSumme(){
+  if(modalCtx?.kind!=="geschenk") return; const g=gFormLesen(); const B=g.typ==="bestellung";
+  const an=$("#g-angebot"); if(an) an.innerHTML=gAngebotHtml(g);
+  const gp=$("#f-gpreis"); if(gp) gp.placeholder=fmtEin(gSetCalc(g.artikel, g.verp));
+  const v = B ? gPreis(g.artikel) : gGesamt(g);
+  const el=$("#bpreis"); if(el) el.textContent=eur(v); const i=$("#f-bbetrag"); if(i) i.placeholder=fmtEin(v);
+}
+function gaOpt(){ gaSumme(); const drin=new Set([...document.querySelectorAll("#ga-rows .garow")].map(r=>r.dataset.id)); document.querySelectorAll("#ga-add option").forEach(o=>{ if(o.value) o.disabled=drin.has(o.value); }); }
 function gaSetzen(liste){ const c=$("#ga-rows"); if(!c) return; c.innerHTML=(liste||[]).map(x=>gaZeile(x.id, x.name||artikelById(x.id)?.name||"?", num(x.menge)||1)).join(""); gaOpt(); }
 function gaAdd(sel){ const id=sel.value; sel.value=""; if(!id || document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"]`)) return; const a=artikelById(id); if(!a) return; $("#ga-rows").insertAdjacentHTML("beforeend", gaZeile(id, a.name, 1)); gaOpt(); }
 function gSubmit(ctx, d){
+  if(ctx.kind==="verppreise"){ const vp={}; for(const v of G_VERP){ const n=num(d["vp:"+v]); if(n) vp[v]=r2(n); }
+    closeModal(false); busy(async()=>{ await store.save("einstellungen",{...firma(), id:"firma", verpPreise:vp}); toast("Verpackungspreise gespeichert"); }); return true; }
   if(ctx.kind!=="geschenk") return false;
   if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return true; }
   const menge=num(d.menge); if(menge==null || menge<=0){ toast("Bitte eine Menge eingeben."); $("#f-menge").focus(); return true; }
@@ -3589,23 +3671,34 @@ function gSubmit(ctx, d){
   if(!d.konfig && !artikel.length){ toast(ctx.rec.typ==="bestellung"?"Bitte Artikel auswählen oder die Bestellung beschreiben.":"Bitte Artikel auswählen oder die Zusammenstellung beschreiben."); return true; }
   const r=ctx.rec, wer=G.wer();
   const g={...r, id:r.id||uid(), name:d.name, menge, artikel, konfig:d.konfig||"", verp:d.verp||"", bis:d.bis||"", tel:d.tel||"", erledigt: d.erledigt ? (r.erledigt||todayISO()) : null};
+  delete g._neuErl; delete g._altErl;
+  if(g.typ!=="bestellung"){ if(d.gpreis){ const p=num(d.gpreis); if(p==null||p<0){ toast("Bitte einen gültigen Preis je Set eingeben."); return true; } g.preis=r2(p); } else delete g.preis; }
   if(!r.id){ g.erstellt=new Date().toISOString(); g.von=wer; }
   if(d.erledigt && !r.erledigt) g.erledigtVon=wer; if(!d.erledigt) delete g.erledigtVon;
   if(g.typ==="bestellung") delete g.verp;
+  { if(d.erledigt && d.bbez){ const betrag = d.bbetrag ? num(d.bbetrag) : g.typ==="bestellung" ? gPreis(artikel) : gGesamt(g); if(betrag==null || betrag<0){ toast("Bitte einen gültigen Betrag eingeben."); return true; }
+      g.bez={datum:d.bdatum||todayISO(), zahlung:d.bzahlung||"bar", betrag:r2(betrag), ...(mehrLager()&&d.blager?{lagerId:d.blager}:{})}; if(VK&&d.blager) merkeLager(d.blager); }
+    else delete g.bez; }
   closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":g.typ==="bestellung"?"Bestellung angelegt":"Geschenk-Bestellung angelegt"); });
   return true;
 }
 function gClick(act, id){
   switch(act){
     case "g-new": gModal(gBest()?{typ:"bestellung"}:{}); return true;
+    case "g-verp": { const vp=firma().verpPreise||{};
+      openModal(`<div class="row"><h2>Verpackungspreise</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+        <p class="sub" style="margin:0">Wird beim Geschenk-Angebot zum Preis der Artikel dazugerechnet. Die Verkäufer bekommen die Preise mit der Preisliste.</p>
+        <div class="fields">${G_VERP.map(v=>F(v+" (€)",`<input name="vp:${esc(v)}" value="${esc(fmtEin(vp[v]))}" inputmode="decimal" placeholder="0,00">`)).join("")}</div>
+        <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"verppreise", rec:{}}); return true; }
     case "g-rech": { const g=modalCtx.rec; const pos=(g.artikel||[]).filter(x=>num(x.menge)>0).map(x=>{ const a=artikelById(x.id); return {artikelId:a?a.id:undefined, text:a?.name||x.name||"", menge:num(x.menge), einheit:a?.einheit||"", preis:a?num(a.preis):null, ust:a?.ust??10}; });
       closeModal(false); docModal({typ:"rechnung", kunde:{name:g.name||"", adr:[]}, positionen:pos.length?pos:[{menge:1}], notiz:""}); if(VK) VKS.sync(); return true; }
-    case "g-edit": { const g=G.list().find(x=>x.id===id); if(g) gModal({...g}); return true; }
+    case "g-edit": { const g=G.list().find(x=>x.id===id); if(g) gModal({...g, ...(g.erledigt&&!g.bez?{_altErl:true}:{})}); return true; }
     case "g-filter": state.gFilter=id; VK ? vkRender() : render(); return true;
-    case "g-tick": { const g=G.list().find(x=>x.id===id); if(!g) return true; const n={...g, erledigt: g.erledigt?null:todayISO()}; if(n.erledigt) n.erledigtVon=G.wer(); else delete n.erledigtVon;
+    case "g-tick": { const g=G.list().find(x=>x.id===id); if(!g) return true;
+      if(!g.erledigt){ gModal({...g, erledigt:todayISO()}); return true; } const n={...g, erledigt: g.erledigt?null:todayISO()}; if(n.erledigt) n.erledigtVon=G.wer(); else delete n.erledigtVon;
       busy(async()=>{ await G.save(n); toast(n.erledigt?`${g.name}: erledigt ✓`:`${g.name}: wieder offen`); }); return true; }
-    case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v){ t.value=v.k; const r=$(`#sheet input[name=verp][value="${v.verp}"]`); if(r) r.checked=true; gaSetzen(v.art); } return true; }
-    case "ga-m": case "ga-p": { const i=document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"] input`); if(i){ const n=Math.max(0,(num(i.value)||0)+(act==="ga-p"?1:-1)); i.value=fmtNum(n,2); } return true; }
+    case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v){ t.value=v.k; const r=$(`#sheet input[name=verp][value="${v.verp}"]`); if(r) r.checked=true; gaSetzen(v.art); gaSumme(); } return true; }
+    case "ga-m": case "ga-p": { const i=document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"] input`); if(i){ const n=Math.max(0,(num(i.value)||0)+(act==="ga-p"?1:-1)); i.value=fmtNum(n,2); gaSumme(); } return true; }
     case "ga-x": { document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"]`)?.remove(); gaOpt(); return true; }
     case "g-ask-del": $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Diese ${modalCtx.rec.typ==="bestellung"?"Bestellung":"Geschenk-Bestellung"} löschen? Sie verschwindet auch bei allen Verkäufern. Zum Abschließen reicht das Häkchen.</span><div class="row"><button class="btn danger" type="button" data-act="g-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true;
     case "g-do-del": { const r=modalCtx.rec; closeModal(false); busy(async()=>{ await G.save({...r, geloescht:true}); toast("Gelöscht"); }); return true; }
@@ -3761,9 +3854,13 @@ document.addEventListener("change", ev=>{
   if(ev.target.id==="vstand"){ state.vstand=ev.target.value; render(); }
   if(ev.target.id==="f-fotos"){ const files=[...ev.target.files]; ev.target.value=""; addPhotos(files); }
   if(ev.target.id==="ga-add"){ gaAdd(ev.target); return; }
+  if(modalCtx?.kind==="geschenk" && ev.target.name==="erledigt"){ const b=$("#bez-best"); if(b) b.style.display=ev.target.checked?"grid":"none"; return; }
+  if(modalCtx?.kind==="geschenk" && ev.target.name==="bbez"){ const b=$("#bez-best2"); if(b) b.style.display=ev.target.checked?"grid":"none"; return; }
   bizChange(ev);
 });
 document.addEventListener("input", bizInput);
+document.addEventListener("input", ev=>{ if(modalCtx?.kind==="geschenk" && ev.target.closest?.("#sheet") && ev.target.name!=="bbetrag") gaSumme(); });
+document.addEventListener("change", ev=>{ if(modalCtx?.kind==="geschenk" && ev.target.name==="verp") gaSumme(); });
 document.addEventListener("keydown", ev=>{ if(ev.key==="Enter" && ev.target.matches?.("tr[data-act]") && !ev.target.matches("[data-act=edit-queen]")) ev.target.click(); });
 document.addEventListener("input", ev=>{
   if(ev.target.id!=="zbq") return;
