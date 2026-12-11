@@ -596,7 +596,7 @@ function render(){
   if(VK){ vkRender(); return; }
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(state.volkId ? b.dataset.tab==="voelker" : b.dataset.tab===state.tab)));
   renderSeason();
-  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer",geschenke:"+ Geschenk",eigen:"+ Eigengebrauch"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
+  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer",geschenke:"+ Geschenk",bestellungen:"+ Bestellung",eigen:"+ Eigengebrauch"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
   const v = $("#view");
   if(!state.loaded){ v.innerHTML = `<div class="status">Stockkarten werden geladen …</div>`; return; }
   let html = state.note ? `<div class="status ${state.mode!=="db"?"warn":""}">${esc(state.note)}</div>` : "";
@@ -2632,11 +2632,11 @@ function viewVerkauf(){
   const sub = state.vSub || "rechnung";
   const f = firma();
   const head = `<div class="row"><h2>Verkauf ${sub==="kunden"?"":SZ()}</h2><span class="spacer"></span>
-    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["eigen","Eigengebrauch"],["geschenke",`Geschenke${(()=>{ const n=G.list().filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
+    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["bestellungen",`Bestellungen${(()=>{ const n=gListe(true).filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["eigen","Eigengebrauch"],["geschenke",`Geschenke${(()=>{ const n=gListe(false).filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
     <button class="btn" data-act="firma">Firmendaten</button></div>
     ${!f.name?`<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Trag zuerst deine Firmendaten ein (Name, Anschrift, Bankverbindung, Umsatzsteuer). Sie stehen auf jedem Lieferschein und jeder Rechnung.</span><button class="btn" data-act="firma">Firmendaten eintragen</button></div>`:""}`;
   if(sub==="vk") return head + viewVk();
-  if(sub==="geschenke") return head + viewGeschenke();
+  if(sub==="geschenke" || sub==="bestellungen") return head + viewGeschenke();
   if(sub==="eigen") return head + viewEigen();
   if(sub==="kunden"){
     const list = state.kunden.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
@@ -3365,14 +3365,14 @@ function vkStart(){
 }
 function vkListe(){ const q=new Set(VKS.queue.map(x=>x.id)); return [...VKS.queue.map(x=>({...x, status:"wartet"})), ...(VKS.d.verkaeufe||[]).filter(x=>!q.has(x.id) && x.status!=="gelöscht")].sort((a,b)=>(b.datum||"").localeCompare(a.datum||"") || (b.nr||"").localeCompare(a.nr||"","de",{numeric:true})); }
 function vkRender(){
-  $("#fab").textContent=VKS.tab==="geschenke"?"+ Geschenk":"+ Verkauf"; $("#fab").style.display = VKS.d.ich && !VKS.gesperrt ? "" : "none";
+  $("#fab").textContent=VKS.tab==="geschenke"?"+ Geschenk":VKS.tab==="bestellungen"?"+ Bestellung":"+ Verkauf"; $("#fab").style.display = VKS.d.ich && !VKS.gesperrt ? "" : "none";
   const f=VKS.d.firma||{}; const v=$("#view");
   let h = VKS.msg ? `<div class="status ${VKS.gesperrt||VKS.st==="fehler"?"warn":""}">${esc(VKS.msg)}</div>` : "";
   if(!VKS.d.ich){ v.innerHTML = h + `<div class="empty"><p>${VKS.gesperrt?"Ohne gültigen Zugang kannst du keine Verkäufe eintragen.":VKS.busy||!VKS.msg?"Verbinde mit der Imkerei …":"Noch keine Verbindung. Sobald das Handy Netz hat, geht's los."}</p><div class="row"><button class="btn" data-act="vk-sync">Erneut versuchen</button><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div></div>`; return; }
   const list=vkListe(); const jahr=list.filter(x=>String(x.datum).startsWith(year) && x.status!=="storniert" && x.typ==="rechnung");
-  const gOffen=G.list().filter(g=>!g.erledigt).length; const gt=VKS.tab==="geschenke"; const lt=VKS.tab==="lager";
+  const gOffen=gListe(false).filter(g=>!g.erledigt).length; const bOffen=gListe(true).filter(g=>!g.erledigt).length; const gt=VKS.tab==="geschenke"||VKS.tab==="bestellungen"; const lt=VKS.tab==="lager";
   h += `<div class="row"><div><h2 style="margin:0">Verkauf für ${esc(f.name||"die Imkerei")}</h2><div class="sub">angemeldet als ${esc(VKS.d.ich.name)} · Kürzel ${esc(VKS.d.ich.kz)}</div></div><span class="spacer"></span>${gt||lt?"":`<button class="btn" data-act="eg-new" ${VKS.gesperrt?"disabled":""}>Eigengebrauch</button><button class="btn primary" data-act="vk-neu" ${VKS.gesperrt?"disabled":""}>+ Verkauf</button>`}</div>
-  <div class="filters"><button data-act="vk-tab" data-id="verkauf" aria-pressed="${!gt&&!lt}">Meine Verkäufe</button>${mehrLager()?`<button data-act="vk-tab" data-id="lager" aria-pressed="${lt}">Lagerstand</button>`:""}<button data-act="vk-tab" data-id="geschenke" aria-pressed="${gt}">Geschenk-Bestellungen${gOffen?` (${gOffen})`:""}</button></div>`;
+  <div class="filters"><button data-act="vk-tab" data-id="verkauf" aria-pressed="${!gt&&!lt}">Meine Verkäufe</button>${mehrLager()?`<button data-act="vk-tab" data-id="lager" aria-pressed="${lt}">Lagerstand</button>`:""}<button data-act="vk-tab" data-id="bestellungen" aria-pressed="${VKS.tab==="bestellungen"}">Bestellungen${bOffen?` (${bOffen})`:""}</button><button data-act="vk-tab" data-id="geschenke" aria-pressed="${VKS.tab==="geschenke"}">Geschenk-Bestellungen${gOffen?` (${gOffen})`:""}</button></div>`;
   if(lt){ v.innerHTML = h + vkLagerView() + `<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`; return; }
   if(gt){ v.innerHTML = h + viewGeschenke() + `<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`; return; }
   h += `
@@ -3474,6 +3474,9 @@ function vkSubmitAdmin(ctx, d){
 
 // ---------- Geschenk-Bestellungen (Imker und Verkäufer) ----------
 const G_VERP = ["Holzscheibe","Tasche","Korb","Klarsicht"];
+// Bestellungen laufen über dieselbe gemeinsame Liste wie Geschenke (typ:"bestellung"), ohne Verpackung und Set-Menge
+const gBest = () => VK ? VKS.tab==="bestellungen" : state.vSub==="bestellungen";
+const gListe = b => G.list().filter(g=>(g.typ==="bestellung")===b);
 const G = {
   vk:{since:"", list:[], pend:{}}, fehler:"",
   vkLoad(){ try{ Object.assign(this.vk, JSON.parse(localStorage.getItem("stockkarte-vk-gesch")||"{}")); }catch(e){} state.geschenke=this.vk.list; },
@@ -3503,11 +3506,11 @@ const G = {
 const gArtText = g => (Array.isArray(g.artikel)?g.artikel:[]).filter(x=>num(x.menge)>0).map(x=>`${fmtNum(num(x.menge),2)} × ${x.name||artikelById(x.id)?.name||"?"}`).join(", ");
 const gSetKey = g => [gArtText(g), (g.konfig||"").trim().split("\n")[0]].filter(Boolean).join(" + ") + (g.verp?" ("+g.verp+")":"");
 function gaZeile(id, name, menge){ return `<div class="garow" data-id="${esc(id)}"><span class="ganame">${esc(name)}</span><button type="button" class="btn" data-act="ga-m" data-id="${esc(id)}" aria-label="weniger">−</button><input name="ga:${esc(id)}" value="${esc(fmtNum(menge,2))}" inputmode="decimal" aria-label="Menge ${esc(name)}"><button type="button" class="btn" data-act="ga-p" data-id="${esc(id)}" aria-label="mehr">+</button><button type="button" class="btn ghost" data-act="ga-x" data-id="${esc(id)}" aria-label="entfernen">✕</button></div>`; }
-function gaFeld(liste){
+function gaFeld(liste, B){
   const arts=sortArtikel().filter(a=>!a.aus); const drin=new Set(liste.map(x=>x.id));
   return `<div id="ga-rows">${liste.map(x=>gaZeile(x.id, x.name||artikelById(x.id)?.name||"?", num(x.menge)||1)).join("")}</div>
     ${arts.length?`<select id="ga-add"><option value="">+ Artikel aus dem Sortiment hinzufügen …</option>${arts.map(a=>`<option value="${esc(a.id)}" ${drin.has(a.id)?"disabled":""}>${esc(a.name)}</option>`).join("")}</select>`:`<span class="hint">Noch keine Artikel im Lager angelegt.</span>`}
-    <span class="hint">Menge je Set. Bei Menge 3 Sets wird alles dreimal gebraucht.</span>`;
+    ${B?"":`<span class="hint">Menge je Set. Bei Menge 3 Sets wird alles dreimal gebraucht.</span>`}`;
 }
 function gaLesen(){ return [...document.querySelectorAll("#ga-rows .garow")].map(r=>{ const id=r.dataset.id; const a=artikelById(id); return {id, name:a?.name||r.querySelector(".ganame").textContent, menge:num(r.querySelector("input").value)||0}; }).filter(x=>x.menge>0); }
 function gZeile(g, heute){
@@ -3516,43 +3519,44 @@ function gZeile(g, heute){
   return `<div class="gitem${g.erledigt?" done":""}">
     <button class="gcheck" data-act="g-tick" data-id="${esc(g.id)}" aria-pressed="${!!g.erledigt}" aria-label="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}" title="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}">${g.erledigt?"✓":""}</button>
     <div class="gbody" data-act="g-edit" data-id="${esc(g.id)}" tabindex="0">
-      <div class="gtop"><b>${fmtNum(num(g.menge)||0,2)} ×</b><span class="gname">${esc(g.name)}</span>${g.verp?`<span class="chip serie">${esc(g.verp)}</span>`:""}${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}</div>
+      <div class="gtop">${g.typ==="bestellung"?"":`<b>${fmtNum(num(g.menge)||0,2)} ×</b>`}<span class="gname">${esc(g.name)}</span>${g.verp?`<span class="chip serie">${esc(g.verp)}</span>`:""}${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}</div>
       ${gArtText(g)?`<div class="gkonf"><b>${esc(gArtText(g))}</b></div>`:""}${g.konfig?`<div class="gkonf">${esc(g.konfig)}</div>`:""}
       ${info?`<div class="sub">${info}</div>`:""}
     </div></div>`;
 }
 function viewGeschenke(){
-  const f=state.gFilter||"offen"; const all=G.list(); const heute=todayISO();
+  const B=gBest(); const f=state.gFilter||"offen"; const all=gListe(B); const heute=todayISO();
   const offen=all.filter(g=>!g.erledigt).sort((a,b)=>(a.bis||"9999").localeCompare(b.bis||"9999") || (a.erstellt||"").localeCompare(b.erstellt||""));
   const erl=all.filter(g=>g.erledigt).sort((a,b)=>(b.erledigt||"").localeCompare(a.erledigt||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
   const list = f==="offen" ? offen : f==="erledigt" ? erl : [...offen, ...erl];
   const sum=new Map(); offen.forEach(g=>{ const k=gSetKey(g); sum.set(k,(sum.get(k)||0)+(num(g.menge)||0)); });
   const bedarf=new Map(); offen.forEach(g=>(g.artikel||[]).forEach(x=>{ const n=(num(x.menge)||0)*(num(g.menge)||0); if(n>0){ const k=x.id; const o=bedarf.get(k)||{name:x.name||artikelById(x.id)?.name||"?", n:0}; o.n+=n; bedarf.set(k,o); } }));
   return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}
-  <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span><button class="btn primary" data-act="g-new">+ Geschenk</button></div>
-  ${offen.length && f!=="erledigt"?`<div class="status"><b>Herzurichten:</b> ${[...sum].map(([k,n])=>`${fmtNum(n,2)} ${n===1?"Set":"Sets"}: ${esc(k)}`).join(" · ")}${bedarf.size?`<br><b>Dafür brauchst du:</b> ${[...bedarf.values()].map(o=>`${fmtNum(o.n,2)} × ${esc(o.name)}`).join(" · ")}`:""}</div>`:""}
-  ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">+ Geschenk</button>`:""}</div>`}
-  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} Abhaken bucht nichts ab. Den Verkauf selbst bitte wie gewohnt als Rechnung eintragen.</p>`;
+  <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span><button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button></div>
+  ${offen.length && f!=="erledigt"?(B ? (bedarf.size?`<div class="status"><b>Offen zu liefern:</b> ${[...bedarf.values()].map(o=>`${fmtNum(o.n,2)} × ${esc(o.name)}`).join(" · ")}</div>`:"")
+    : `<div class="status"><b>Herzurichten:</b> ${[...sum].map(([k,n])=>`${fmtNum(n,2)} ${n===1?"Set":"Sets"}: ${esc(k)}`).join(" · ")}${bedarf.size?`<br><b>Dafür brauchst du:</b> ${[...bedarf.values()].map(o=>`${fmtNum(o.n,2)} × ${esc(o.name)}`).join(" · ")}`:""}</div>`):""}
+  ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${B?(f==="erledigt"?"Noch keine erledigten Bestellungen.":"Keine offenen Bestellungen. Tippe auf „+ Bestellung“, trag Kunde und Artikel ein und hake die Bestellung ab, sobald sie geliefert bzw. abgeholt ist."):f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button>`:""}</div>`}
+  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} Abhaken bucht nichts ab. ${B?"Mit „Rechnung erstellen“ in der Bestellung übernimmst du die Artikel direkt in eine Rechnung.":"Den Verkauf selbst bitte wie gewohnt als Rechnung eintragen."}</p>`;
 }
 function gModal(g){
-  const isNew=!g.id;
+  const isNew=!g.id; const B=g.typ==="bestellung";
   // Vorlagen: zuletzt verwendete Zusammenstellungen (Artikel + Text + Verpackung)
   const vk=new Map(); for(const x of G.list().slice().sort((a,b)=>(b.geaendert||"").localeCompare(a.geaendert||""))){ const key=gArtText(x)+"|"+(x.konfig||"").trim(); if(key!=="|" && !vk.has(key)) vk.set(key,{k:(x.konfig||"").trim(), art:(x.artikel||[]).map(y=>({...y})), verp:x.verp||"", label:[gArtText(x),(x.konfig||"").trim().split("\n")[0]].filter(Boolean).join(" + ")}); }
-  const vorl=[...vk.values()].slice(0,8);
-  openModal(`<div class="row"><h2>${isNew?"Neue Geschenk-Bestellung":"Geschenk-Bestellung"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+  const vorl=B?[]:[...vk.values()].slice(0,8);
+  openModal(`<div class="row"><h2>${B?(isNew?"Neue Bestellung":"Bestellung"):isNew?"Neue Geschenk-Bestellung":"Geschenk-Bestellung"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
     <div class="fields">
-      ${F("Name",inp("name",g.name,'required placeholder="Wer hat bestellt?" autocomplete="off"'))}
-      ${F("Menge",inp("menge",g.menge!=null?fmtNum(num(g.menge),2):"1",'inputmode="decimal" required'))}
+      ${F(B?"Kunde":"Name",inp("name",g.name,'required placeholder="Wer hat bestellt?" autocomplete="off"'))}
+      ${B?`<input type="hidden" name="menge" value="1">`:F("Menge",inp("menge",g.menge!=null?fmtNum(num(g.menge),2):"1",'inputmode="decimal" required'))}
       ${vorl.length?F("Vorlage übernehmen",`<div class="gvorl">${vorl.map((v,i)=>`<button type="button" class="btn" data-act="g-vorl" data-id="${i}">${esc(v.label.slice(0,70))}${v.verp?" · "+esc(v.verp):""}</button>`).join("")}</div>`,"full"):""}
-      ${F("Artikel im Set",gaFeld(Array.isArray(g.artikel)?g.artikel:[]),"full")}
-      ${F("Weiteres / Hinweise",`<textarea id="f-konfig" name="konfig" rows="2" placeholder="z. B. Bienenwachskerze, Schleife gold, Kärtchen „Alles Gute“">${esc(g.konfig||"")}</textarea>`,"full")}
-      ${F("Verpackung",seg("verp",[["","ohne"],...G_VERP.map(v=>[v,v])],g.verp||""),"full")}
+      ${F(B?"Bestellte Artikel":"Artikel im Set",gaFeld(Array.isArray(g.artikel)?g.artikel:[], B),"full")}
+      ${F("Weiteres / Hinweise",`<textarea id="f-konfig" name="konfig" rows="2" placeholder="${B?"z. B. Lieferadresse, bezahlt im Voraus, anrufen vor Lieferung":"z. B. Bienenwachskerze, Schleife gold, Kärtchen „Alles Gute“"}">${esc(g.konfig||"")}</textarea>`,"full")}
+      ${B?"":F("Verpackung",seg("verp",[["","ohne"],...G_VERP.map(v=>[v,v])],g.verp||""),"full")}
       ${F("Abholung / Lieferung bis",inp("bis",g.bis,'type="date"'))}
       ${F("Telefon",inp("tel",g.tel,'type="tel" placeholder="optional"'))}
-      ${F("Erledigt",`<label class="gerl"><input type="checkbox" name="erledigt" value="1" ${g.erledigt?"checked":""}> verkauft / abgeholt</label>`,"full")}
+      ${F("Erledigt",`<label class="gerl"><input type="checkbox" name="erledigt" value="1" ${g.erledigt?"checked":""}> ${B?"geliefert / abgeholt":"verkauft / abgeholt"}</label>`,"full")}
     </div>
     <div id="confirm-slot"></div>
-    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="g-ask-del">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"geschenk", rec:g, vorl});
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="g-ask-del">Löschen</button>`:""}${B&&!isNew&&(!VK||!VKS.gesperrt)?`<button class="btn" type="button" data-act="g-rech">Rechnung erstellen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"geschenk", rec:g, vorl});
 }
 function gaOpt(){ const drin=new Set([...document.querySelectorAll("#ga-rows .garow")].map(r=>r.dataset.id)); document.querySelectorAll("#ga-add option").forEach(o=>{ if(o.value) o.disabled=drin.has(o.value); }); }
 function gaSetzen(liste){ const c=$("#ga-rows"); if(!c) return; c.innerHTML=(liste||[]).map(x=>gaZeile(x.id, x.name||artikelById(x.id)?.name||"?", num(x.menge)||1)).join(""); gaOpt(); }
@@ -3562,17 +3566,20 @@ function gSubmit(ctx, d){
   if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return true; }
   const menge=num(d.menge); if(menge==null || menge<=0){ toast("Bitte eine Menge eingeben."); $("#f-menge").focus(); return true; }
   const artikel=gaLesen();
-  if(!d.konfig && !artikel.length){ toast("Bitte Artikel auswählen oder die Zusammenstellung beschreiben."); return true; }
+  if(!d.konfig && !artikel.length){ toast(ctx.rec.typ==="bestellung"?"Bitte Artikel auswählen oder die Bestellung beschreiben.":"Bitte Artikel auswählen oder die Zusammenstellung beschreiben."); return true; }
   const r=ctx.rec, wer=G.wer();
   const g={...r, id:r.id||uid(), name:d.name, menge, artikel, konfig:d.konfig||"", verp:d.verp||"", bis:d.bis||"", tel:d.tel||"", erledigt: d.erledigt ? (r.erledigt||todayISO()) : null};
   if(!r.id){ g.erstellt=new Date().toISOString(); g.von=wer; }
   if(d.erledigt && !r.erledigt) g.erledigtVon=wer; if(!d.erledigt) delete g.erledigtVon;
-  closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":"Geschenk-Bestellung angelegt"); });
+  if(g.typ==="bestellung") delete g.verp;
+  closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":g.typ==="bestellung"?"Bestellung angelegt":"Geschenk-Bestellung angelegt"); });
   return true;
 }
 function gClick(act, id){
   switch(act){
-    case "g-new": gModal({}); return true;
+    case "g-new": gModal(gBest()?{typ:"bestellung"}:{}); return true;
+    case "g-rech": { const g=modalCtx.rec; const pos=(g.artikel||[]).filter(x=>num(x.menge)>0).map(x=>{ const a=artikelById(x.id); return {artikelId:a?a.id:undefined, text:a?.name||x.name||"", menge:num(x.menge), einheit:a?.einheit||"", preis:a?num(a.preis):null, ust:a?.ust??10}; });
+      closeModal(false); docModal({typ:"rechnung", kunde:{name:g.name||"", adr:[]}, positionen:pos.length?pos:[{menge:1}], notiz:""}); if(VK) VKS.sync(); return true; }
     case "g-edit": { const g=G.list().find(x=>x.id===id); if(g) gModal({...g}); return true; }
     case "g-filter": state.gFilter=id; VK ? vkRender() : render(); return true;
     case "g-tick": { const g=G.list().find(x=>x.id===id); if(!g) return true; const n={...g, erledigt: g.erledigt?null:todayISO()}; if(n.erledigt) n.erledigtVon=G.wer(); else delete n.erledigtVon;
@@ -3580,7 +3587,7 @@ function gClick(act, id){
     case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v){ t.value=v.k; const r=$(`#sheet input[name=verp][value="${v.verp}"]`); if(r) r.checked=true; gaSetzen(v.art); } return true; }
     case "ga-m": case "ga-p": { const i=document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"] input`); if(i){ const n=Math.max(0,(num(i.value)||0)+(act==="ga-p"?1:-1)); i.value=fmtNum(n,2); } return true; }
     case "ga-x": { document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"]`)?.remove(); gaOpt(); return true; }
-    case "g-ask-del": $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Diese Geschenk-Bestellung löschen? Sie verschwindet auch bei allen Verkäufern. Zum Abschließen reicht das Häkchen.</span><div class="row"><button class="btn danger" type="button" data-act="g-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true;
+    case "g-ask-del": $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Diese ${modalCtx.rec.typ==="bestellung"?"Bestellung":"Geschenk-Bestellung"} löschen? Sie verschwindet auch bei allen Verkäufern. Zum Abschließen reicht das Häkchen.</span><div class="row"><button class="btn danger" type="button" data-act="g-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true;
     case "g-do-del": { const r=modalCtx.rec; closeModal(false); busy(async()=>{ await G.save({...r, geloescht:true}); toast("Gelöscht"); }); return true; }
     case "vk-tab": VKS.tab=id; vkRender(); window.scrollTo(0,0); return true;
   }
@@ -3898,10 +3905,10 @@ function newEntry(vid, typ="durchsicht", volkIds){
   if(!active.length){ volkModal({}); toast("Lege zuerst ein Volk an."); return; }
   entryModal({volkIds: volkIds || [vid || state.volkId || active[0].id], typ});
 }
-$("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.tab==="geschenke" && VKS.d.ich) gModal({}); else if(VKS.d.ich && !VKS.gesperrt){ docModal({typ:"rechnung"}); VKS.sync(); } return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
+$("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.tab==="geschenke" && VKS.d.ich) gModal({}); else if(VKS.tab==="bestellungen" && VKS.d.ich) gModal({typ:"bestellung"}); else if(VKS.d.ich && !VKS.gesperrt){ docModal({typ:"rechnung"}); VKS.sync(); } return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
   else if(state.tab==="kassa" && !state.volkId) state.kSub==="ablage" ? ablageModal({}) : buchungModal({});
   else if(state.tab==="lager" && !state.volkId) bewModal();
-  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="geschenke" ? gModal({}) : state.vSub==="eigen" ? egModal() : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
+  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="geschenke" ? gModal({}) : state.vSub==="bestellungen" ? gModal({typ:"bestellung"}) : state.vSub==="eigen" ? egModal() : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
   else newEntry(); });
 
 window.addEventListener("hashchange", ()=>{ if(state.loaded) nfcAufruf(); });
