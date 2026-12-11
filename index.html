@@ -3543,7 +3543,6 @@ const G = {
 };
 // Artikel im Geschenk-Set: [{id, name, menge}] je Set
 const gArtText = g => (Array.isArray(g.artikel)?g.artikel:[]).filter(x=>num(x.menge)>0).map(x=>`${fmtNum(num(x.menge),2)} × ${x.name||artikelById(x.id)?.name||"?"}`).join(", ");
-const gSetKey = g => [gArtText(g), (g.konfig||"").trim().split("\n")[0]].filter(Boolean).join(" + ") + (g.verp?" ("+g.verp+")":"");
 function gaZeile(id, name, menge){ return `<div class="garow" data-id="${esc(id)}"><span class="ganame">${esc(name)}</span><button type="button" class="btn" data-act="ga-m" data-id="${esc(id)}" aria-label="weniger">−</button><input name="ga:${esc(id)}" value="${esc(fmtNum(menge,2))}" inputmode="decimal" aria-label="Menge ${esc(name)}"><button type="button" class="btn" data-act="ga-p" data-id="${esc(id)}" aria-label="mehr">+</button><button type="button" class="btn ghost" data-act="ga-x" data-id="${esc(id)}" aria-label="entfernen">✕</button></div>`; }
 function gaFeld(liste, B){
   const arts=sortArtikel().filter(a=>!a.aus); const drin=new Set(liste.map(x=>x.id));
@@ -3568,14 +3567,10 @@ function viewGeschenke(){
   const offen=all.filter(g=>!g.erledigt).sort((a,b)=>(a.bis||"9999").localeCompare(b.bis||"9999") || (a.erstellt||"").localeCompare(b.erstellt||""));
   const erl=all.filter(g=>g.erledigt).sort((a,b)=>(b.erledigt||"").localeCompare(a.erledigt||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
   const list = f==="offen" ? offen : f==="erledigt" ? erl : [...offen, ...erl];
-  const sum=new Map(); offen.forEach(g=>{ const k=gSetKey(g); sum.set(k,(sum.get(k)||0)+(num(g.menge)||0)); });
-  const bedarf=new Map(); offen.forEach(g=>(g.artikel||[]).forEach(x=>{ const n=(num(x.menge)||0)*(num(g.menge)||0); if(n>0){ const k=x.id; const o=bedarf.get(k)||{name:x.name||artikelById(x.id)?.name||"?", n:0}; o.n+=n; bedarf.set(k,o); } }));
   return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}
   <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span>${!B&&!VK?`<button class="btn" data-act="g-verp">Verpackungspreise</button>`:""}<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button></div>
-  ${offen.length && f!=="erledigt"?(B ? (bedarf.size?`<div class="status"><b>Offen zu liefern:</b> ${[...bedarf.values()].map(o=>`${fmtNum(o.n,2)} × ${esc(o.name)}`).join(" · ")}</div>`:"")
-    : `<div class="status"><b>Herzurichten:</b> ${[...sum].map(([k,n])=>`${fmtNum(n,2)} ${n===1?"Set":"Sets"}: ${esc(k)}`).join(" · ")}${bedarf.size?`<br><b>Dafür brauchst du:</b> ${[...bedarf.values()].map(o=>`${fmtNum(o.n,2)} × ${esc(o.name)}`).join(" · ")}`:""}</div>`):""}
   ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${B?(f==="erledigt"?"Noch keine erledigten Bestellungen.":"Keine offenen Bestellungen. Tippe auf „+ Bestellung“, trag Kunde und Artikel ein und hake die Bestellung ab, sobald sie geliefert bzw. abgeholt ist."):f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button>`:""}</div>`}
-  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} ${B?"Beim Abhaken kannst du „bezahlt“ ankreuzen: Dann kommt der Betrag ins Kassabuch und die Ware wird vom Lager abgebucht, ganz ohne Rechnung. Braucht der Kunde eine Rechnung, nimm „Rechnung erstellen“ in der Bestellung.":"Abhaken bucht nichts ab. Den Verkauf selbst bitte wie gewohnt als Rechnung eintragen."}</p>`;
+  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} ${B?"Beim Abhaken kannst du „bezahlt“ ankreuzen: Dann kommt der Betrag ins Kassabuch und die Ware wird vom Lager abgebucht, ganz ohne Rechnung. Braucht der Kunde eine Rechnung, nimm „Rechnung erstellen“ in der Bestellung.":"Beim Abhaken ist „bezahlt“ angekreuzt: Der Preis kommt ins Kassabuch und die Artikel werden vom Lager abgebucht."}</p>`;
 }
 function gModal(g){
   const isNew=!g.id; const B=g.typ==="bestellung";

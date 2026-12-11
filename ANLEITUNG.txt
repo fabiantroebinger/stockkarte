@@ -91,3 +91,204 @@ WICHTIG
 Von der claude.ai-Version umsteigen
   In der claude.ai-Stockkarte unten „Datensicherung speichern“,
   hier „Sicherung einlesen“ (Fotos sind dort nicht enthalten).
+
+KASSABUCH, LAGER UND VERKAUF
+----------------------------
+Einmalig: Reiter „Verkauf“ → „Firmendaten“ ausfüllen (Name, Anschrift,
+Bankverbindung, Umsatzsteuer: „ohne USt (Kleinunternehmer)“ oder „mit USt“,
+auf Wunsch ein Logo). Das steht auf jedem Lieferschein und jeder Rechnung.
+
+Kassabuch
+  • Jede Einnahme und Ausgabe mit Datum, Betrag, Kategorie und bar/Bank.
+    Die Nummern laufen pro Jahr fortlaufend (2026-001, 2026-002 …).
+  • Beleg anhängen: „Foto aufnehmen“ (Kassabon abfotografieren) oder
+    „Datei“ (Foto oder PDF der Rechnung). Ausgaben ohne Beleg sind markiert.
+  • Jahre: Oben unter „Saison“ das Jahr wählen, das Kassabuch zeigt nur
+    dieses Jahr. Der Kassa-Endstand vom 31.12. wird automatisch als
+    Anfangsbestand ins neue Jahr übernommen („Übertrag aus 2026“).
+    Nur im allerersten Jahr den Anfangsbestand selbst eintragen, später
+    nur, wenn die gezählte Kassa abweicht.
+  • „Jahresübersicht“: Kassa (Anfang, Bareinnahmen, Barausgaben, Endstand),
+    Überschuss/Verlust und Summen je Kategorie – für die Jahresabrechnung,
+    auch als CSV für den Steuerberater.
+  • „Belegablage“ zeigt alle Belege des Jahres und nimmt auch Dokumente
+    ohne Zahlung auf (Lieferscheine von Lieferanten, Verträge, Förderungen).
+  • „Als CSV speichern“ für Steuerberater/Excel.
+
+Lager
+  • Artikel anlegen (z. B. „Blütenhonig 500 g“) mit Preis und Meldebestand.
+  • „Zugang“ nach dem Abfüllen oder Einkaufen, „Inventur“ zum Abgleichen.
+    Beim Einkauf kann gleich die Ausgabe ins Kassabuch gebucht werden.
+  • Lieferscheine und Rechnungen buchen den Bestand automatisch ab.
+
+Verkauf
+  • Lieferschein oder Rechnung anlegen, Artikel wählen, Menge eintragen.
+  • „Rechnung daraus“ macht aus einem Lieferschein die Rechnung
+    (der Bestand wird dabei nicht doppelt abgebucht). Mehrere offene
+    Lieferscheine eines Kunden lassen sich gesammelt verrechnen.
+  • „Speichern + PDF“ erzeugt das PDF. Am iPhone öffnet sich das
+    Teilen-Menü: „In Dateien sichern“, per Mail oder WhatsApp senden, drucken.
+  • Rechnung als „bezahlt“ markieren → Einnahme landet im Kassabuch.
+  • Falsche Rechnung: „Stornieren“ (Nummer bleibt sichtbar, Lager und
+    Kassabuch werden zurückgebucht). Löschen nur für nie verschickte Belege.
+
+Hinweis: Die App ersetzt keine Registrierkasse. Ab 15.000 € Jahresumsatz,
+davon über 7.500 € bar, ist in Österreich eine Registrierkasse Pflicht.
+Steuerliche Fragen (Pauschalierung, USt) bitte mit Steuerberater oder
+Landwirtschaftskammer klären.
+
+VERKÄUFER-ZUGANG (Helfer tragen Verkäufe ein, sehen aber nicht Kassa und Lager)
+-------------------------------------------------------------------------------
+So funktioniert es: Eine kleine Schnittstelle läuft in DEINEM Google-Konto
+(Google Apps Script mit einer Google-Tabelle). Jeder Verkäufer bekommt einen
+eigenen Link. Er sieht nur Artikel und Preise, trägt Verkäufe ein und kann dem
+Kunden eine Rechnung oder einen Lieferschein als PDF geben (eigener
+Nummernkreis, z. B. R-2026-A-001). Seine eigenen Verkäufe sieht er, ändern
+kann sie nur der Admin. Deine App holt die Verkäufe alle 3 Minuten ab, bucht
+das Lager ab und trägt Barverkäufe sofort ins Kassabuch ein.
+
+Einrichtung (einmalig, am Computer, ca. 10 Minuten):
+  1. https://sheets.new öffnen (neue Google-Tabelle), oben links
+     Namen geben: „Stockkarte Verkauf“.
+  2. Menü „Erweiterungen“ → „Apps Script“.
+  3. Den Inhalt von Code.gs komplett löschen und den Inhalt der Datei
+     verkauf-schnittstelle.gs hineinkopieren → Speichern (Disketten-Symbol).
+  4. Oben in der Funktionsauswahl „setup“ wählen → „Ausführen“.
+     Google fragt nach Berechtigungen: Konto wählen → „Erweitert“ →
+     „Zu … wechseln (unsicher)“ → „Zulassen“. (Das Skript darf nur diese
+     eine Tabelle bearbeiten.)
+     Unten im Ausführungsprotokoll steht der ADMIN-SCHLÜSSEL – kopieren.
+  5. Oben rechts „Bereitstellen“ → „Neue Bereitstellung“ →
+     Zahnrad „Typ auswählen“ → „Web-App“:
+        Ausführen als: „Ich“
+        Zugriff: „Jeder“
+     → „Bereitstellen“ → die WEB-APP-URL (endet auf /exec) kopieren.
+  6. In der Stockkarte: „Verkauf“ → „Verkäufer“ → „Schnittstelle eintragen“
+     → URL und Admin-Schlüssel einfügen → „Verbinden“.
+  7. „+ Verkäufer“ → Name und Kürzel (z. B. A) → Speichern →
+     „Link senden“ und per Mail/WhatsApp an die Person schicken.
+     (Links enthalten „?vk=“. Ältere Links mit „#vk=“ gehen weiterhin,
+     für den Home-Bildschirm am iPhone aber bitte neu senden.)
+
+Für den Verkäufer:
+  • Link am Handy öffnen (iPhone: in Safari, Android: in Chrome).
+    Oben steht dann „Verkauf für …“ mit seinem Namen.
+  • GENAU AUF DIESER SEITE: Teilen → „Zum Home-Bildschirm“ (iPhone)
+    bzw. ⋮ → „Zum Startbildschirm hinzufügen“ (Android). Das Symbol heißt
+    „Verkauf“ und öffnet direkt den Verkauf mit seinem Zugang.
+  • Ein früher angelegtes Symbol, das nur die leere Stockkarte zeigt:
+    löschen und neu anlegen. Oder darin auf „Link einfügen und starten“
+    tippen, nachdem der Link kopiert wurde.
+  • „+ Verkauf“ → Rechnung oder Lieferschein, Artikel und Menge, bar oder
+    Überweisung → „Speichern + PDF“ gibt dem Kunden den Beleg.
+  • Ohne Netz wird gespeichert und später automatisch gesendet.
+
+Wichtig:
+  • Der Link ist der Schlüssel. Verloren oder Person hört auf: in der
+    Stockkarte beim Verkäufer „gesperrt“ wählen oder „Neuen Link erzeugen“.
+  • Den Admin-Schlüssel nur in deine eigene App eintragen, nie weitergeben.
+  • Die Google-Tabelle zeigt alle eingegangenen Verkäufe zur Kontrolle.
+    Bitte dort nichts von Hand ändern.
+  • Änderst du später das Skript, unter „Bereitstellen“ → „Bereitstellungen
+    verwalten“ → Stift → Version „Neue Version“ wählen, damit die URL gleich
+    bleibt.
+
+
+GESCHENK-BESTELLUNGEN
+---------------------
+„Verkauf“ → „Geschenke“: eine gemeinsame Liste für Geschenk-Sets auf
+Bestellung. Pro Bestellung: Name, Menge, Konfiguration (was ins Set kommt),
+Verpackung (Holzscheibe, Tasche, Korb, Klarsicht oder ohne), auf Wunsch
+Abholdatum und Telefon. Schon verwendete Konfigurationen lassen
+sich mit einem Tipp übernehmen.
+Das Kästchen links hakt eine Bestellung als erledigt ab (nochmal tippen =
+wieder offen).
+
+Die Verkäufer haben in ihrem Link den Reiter „Geschenk-Bestellungen“. Sie
+sehen dieselbe Liste, können Bestellungen anlegen, ändern und abhaken. Wer
+eine Bestellung aufgenommen oder abgehakt hat, steht dabei.
+Was beim Abhaken ins Kassabuch und Lager gebucht wird, steht unten bei
+„Geschenke: Preis und Kassabuch“.
+
+SKRIPT AKTUALISIEREN (nötig für die Geschenk-Bestellungen bei den Verkäufern):
+  1. Die Google-Tabelle „Stockkarte Verkauf“ öffnen → „Erweiterungen“ →
+     „Apps Script“.
+  2. Den ganzen Inhalt von Code.gs löschen und die neue Datei
+     verkauf-schnittstelle.gs hineinkopieren → Speichern.
+  3. „Bereitstellen“ → „Bereitstellungen verwalten“ → Stift (Bearbeiten) →
+     bei Version „Neue Version“ wählen → „Bereitstellen“.
+     Die URL bleibt gleich, in der Stockkarte und bei den Verkäufern ist
+     nichts zu ändern. „setup“ muss nicht nochmal laufen.
+  Die Tabelle bekommt dann ein neues Blatt „Geschenke“ (nur zur Ansicht,
+  bitte nicht von Hand ändern).
+
+
+GESCHENKE: PREIS UND KASSABUCH
+------------------------------
+  • „Verpackungspreise“ (in „Verkauf“ → „Geschenke“): Preis je Verpackungsart
+    hinterlegen. Die Verkäufer bekommen ihn mit der Preisliste.
+  • Im Geschenk steht unter „Angebot / Preis“, was das Set laut Preisliste
+    kostet (Artikel + Verpackung). „Preis je Set“ zum Runden eintragen,
+    z. B. 14,80 → 15,00. Gesamt = Preis je Set × Menge.
+  • Beim Abhaken ist „bezahlt“ schon angekreuzt: Der Gesamtpreis (oder ein
+    eingetragener Betrag) kommt als Einnahme ins Kassabuch, z. B. „Geschenk
+    Gerlinde: 2 Sets (1 × Blütenhonig 250 g, 1 × Bienenwachskerze, Korb)“,
+    und die Artikel werden vom Lager abgebucht. Häkchen wegnehmen, wenn du
+    dafür eine Rechnung schreibst.
+
+
+EIGENGEBRAUCH
+-------------
+„Verkauf“ → „Eigengebrauch“ → „+ Eigengebrauch“: für Ware, die du selbst
+verwendest oder verschenkst. Artikel und Menge wählen, dazu wofür. Der Lagerstand wird
+verringert, im Kassabuch steht ein Eintrag mit 0 € (Kategorie
+„Eigenverbrauch“, ohne Beleg).
+Der Reiter zeigt die Saison: Menge und Wert (zu Verkaufspreisen) je Artikel,
+wer was wofür entnommen hat, CSV-Export und „Löschen“ (bucht zurück ins Lager
+und entfernt den 0-€-Eintrag).
+
+Auch Verkäufer haben den Knopf „Eigengebrauch“ (z. B. Kostprobe am Markt,
+Glas zerbrochen). Ihre Meldung kommt beim nächsten Abruf bei dir an:
+Lager-Abgang und 0-€-Eintrag „Eigengebrauch (Name)“ im Kassabuch. Beim
+Verkäufer steht sie dann als „verbucht“. Verkäufer sehen weiterhin keinen
+Lagerstand und kein Kassabuch. Das Skript muss dafür nicht erneuert werden.
+
+
+LAGERORTE (HAUPTLAGER UND AUSSENLAGER)
+--------------------------------------
+„Lager“ → „Lagerorte“: Hauptlager benennen und Außenlager anlegen
+(z. B. Hofladen, Markt). Dein bisheriger Bestand liegt im Hauptlager.
+  • „Umbuchen“: Ware von einem Lager in ein anderes bringen, z. B. vom
+    Hauptlager in den Hofladen.
+  • Zugang / Abgang / Inventur, Eigengebrauch und deine eigenen Rechnungen
+    und Lieferscheine fragen, welches Lager gemeint ist.
+  • Die Lager-Übersicht zeigt den Bestand je Lager und darunter
+    „Verkauft je Lager“: Stück, Belege, Umsatz und Eigengebrauch der Saison.
+  • Verkäufer wählen beim Verkauf und beim Eigengebrauch das Außenlager und
+    sehen unter „Lagerstand“ den Bestand der Außenlager (nicht das Hauptlager,
+    keine Kassa). Verkäufe aller Verkäufer sind dort sofort eingerechnet.
+  • Ein Außenlager lässt sich nur entfernen, wenn es leer ist.
+
+  Dafür braucht es die NEUE verkauf-schnittstelle.gs: im Apps-Script-Editor
+  den Inhalt ersetzen, speichern, dann „Bereitstellen“ → „Bereitstellungen
+  verwalten“ → Stift → Version „Neue Version“ → „Bereitstellen“. Die URL
+  bleibt gleich, „setup“ muss nicht nochmal laufen.
+
+
+BESTELLUNGEN
+------------
+„Verkauf“ → „Bestellungen“: Aufträge von Kunden, z. B. Gasthaus, Wiederverkäufer
+oder Stammkunden. Kunde, bestellte Artikel aus dem Sortiment mit Menge,
+Hinweise, Liefer-/Abholdatum, Telefon.
+  • „Rechnung erstellen“ in einer Bestellung übernimmt Kunde, Artikel und
+    Preise in eine neue Rechnung. Danach die Bestellung abhaken.
+  • Ohne Rechnung: Beim Abhaken „bezahlt“ ankreuzen, Betrag (leer = laut
+    Preisliste), bar oder Bank, Datum und ggf. Lager wählen. Dann kommt der
+    Betrag als Einnahme ins Kassabuch und die Ware wird vom Lager abgebucht.
+    Ändern oder Häkchen wieder wegnehmen passt Kassabuch und Lager mit an.
+    Das geht auch bei Verkäufern, gebucht wird beim nächsten Abruf bei dir.
+  • Verkäufer sehen dieselbe Liste unter „Bestellungen“, können Bestellungen
+    anlegen, abhaken und daraus eine Rechnung erstellen.
+  • Läuft über dieselbe Verbindung wie die Geschenk-Bestellungen, das Skript
+    muss dafür nicht erneuert werden. In der Google-Tabelle stehen Bestellungen
+    mit im Blatt „Geschenke“.
