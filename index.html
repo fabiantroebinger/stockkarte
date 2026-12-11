@@ -132,14 +132,14 @@ dl.kv dd{margin:0;font-family:var(--f-mono);font-size:.9rem;font-variant-numeric
 @media (max-width:760px){.detail{grid-template-columns:1fr}}
 
 .rang{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.rang li{display:grid;grid-template-columns:2.2em minmax(0,1.3fr) minmax(60px,1fr) auto;align-items:center;gap:8px}
-.rang .rn{font-family:var(--f-mono);color:var(--muted);text-align:right}
+.rang li{display:grid;grid-template-columns:3em minmax(0,1.3fr) minmax(60px,1fr) auto;align-items:center;gap:8px}
+.rang .rn{font-family:var(--f-mono);color:var(--muted);text-align:right;white-space:nowrap;font-size:.85rem}
 .rang .rv{all:unset;cursor:pointer;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
 .rang .rv small{color:var(--muted);font-size:.78rem}
 .rang .rbar{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
 .rang .rbar span{display:block;height:100%;background:var(--q-gelb);border-radius:5px}
 .rang .rkg{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-@media (max-width:480px){.rang li{grid-template-columns:1.8em minmax(0,1fr) auto}.rang .rbar{grid-column:2/4;grid-row:2}}
+@media (max-width:480px){.rang li{grid-template-columns:2.8em minmax(0,1fr) auto}.rang .rbar{grid-column:2/4;grid-row:2}}
 .tablebox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
 table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:640px}
 th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -837,6 +837,17 @@ function ernteJeVolk(list){
 }
 // Durchschnitt je Volk mit Ernte (Wirtschaftsvölker); Gesamternten ohne Völker zählen nicht mit
 function ernteSchnitt(list){ const r=[...ernteJeVolk(list).values()].filter(x=>x.kg>0); return r.length ? {kg:r.reduce((a,x)=>a+x.kg,0)/r.length, n:r.length} : null; }
+// Ernte je Sorte: kg, Anteil, Anzahl Ernten, Ø Wassergehalt (gewichtet nach kg)
+function ernteSorten(list){
+  const m=new Map();
+  for(const e of list){ const kg=num(e.kg)||0; if(!kg) continue; const name=(e.sorte||"").trim()||"ohne Sorte"; const k=name.toLowerCase();
+    const o=m.get(k)||{name, kg:0, n:0, w:0, wkg:0}; o.kg+=kg; o.n++; const w=num(e.wasser); if(w){ o.w+=w*kg; o.wkg+=kg; } m.set(k,o); }
+  const rows=[...m.values()].sort((a,b)=>b.kg-a.kg); if(!rows.length) return "";
+  const sum=rows.reduce((a,o)=>a+o.kg,0), max=rows[0].kg;
+  return `<section class="panel"><div class="row"><h3 style="margin:0">Honig je Sorte ${SZ()}</h3><span class="spacer"></span><span class="sub">${rows.length} ${rows.length===1?"Sorte":"Sorten"} · ${fmtNum(sum)} kg</span></div>
+    <ol class="rang">${rows.map(o=>`<li><span class="rn">${Math.round(o.kg/sum*100)} %</span><span class="rv" style="cursor:default"><b>${esc(o.name)}</b><small>${o.n} ${o.n===1?"Ernte":"Ernten"}${o.wkg?` · Ø ${fmtNum(o.w/o.wkg)} % Wasser`:""}</small></span>
+      <span class="rbar"><span style="width:${Math.max(2,o.kg/max*100).toFixed(1)}%"></span></span><span class="rkg">${fmtNum(o.kg)} kg</span></li>`).join("")}</ol></section>`;
+}
 function ernteRangliste(list){
   const m=ernteJeVolk(list);
   const rows=[...m.entries()].filter(([,r])=>r.kg>0).sort((a,b)=>b[1].kg-a[1].kg);
@@ -858,6 +869,7 @@ function viewErnte(){
   const byYear={}; alle.forEach(e=>{const y=(e.datum||"").slice(0,4); byYear[y]=(byYear[y]||0)+(num(e.kg)||0);});
   return `<div class="row"><h2>Ernte ${SZ()}</h2><span class="spacer"></span><button class="btn" data-act="ge-new">+ Gesamternte</button><button class="btn" data-act="csv-ernte" ${list.length?"":"disabled"}>Als CSV speichern</button></div>
   ${Object.keys(byYear).length?`<div class="season">${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,kg])=>`<span ${y===SZ()?'style="color:var(--ink)"':""}><b>${fmtNum(kg)}</b>kg in ${esc(y)}${(()=>{const sn=ernteSchnitt(alle.filter(e=>(e.datum||"").startsWith(y))); return sn?` · Ø ${fmtNum(sn.kg)} kg je Volk (${sn.n} ${sn.n===1?"Volk":"Völker"})`:"";})()}</span>`).join("")}</div>`:""}
+  ${ernteSorten(list)}
   ${ernteRangliste(list)}
   ${list.length?`<div class="tablebox"><table><thead><tr><th>Datum</th><th>Volk</th><th>Stand</th><th>Sorte</th><th class="num">kg</th><th class="num">Wasser %</th><th>Notiz</th></tr></thead><tbody>
   ${list.map(e=>`<tr>${e.pauschal?`<td><button class="btn ghost" style="padding:0;font:inherit;color:var(--accent)" data-act="edit-entry" data-id="${esc(e.id)}">${fmtDate(e.datum)}</button></td>`:`<td>${fmtDate(e.datum)}</td>`}<td>${esc(ernteWer(e))}</td><td>${esc(e.pauschal&&!standById(e.standId)&&e.volkIds?.length?[...new Set(e.volkIds.map(x=>standName((e.vStand||{})[x])))].join(", "):standName(e.standId))}</td><td>${esc(e.sorte||"–")} ${exChip(e)}</td><td class="num">${fmtNum(num(e.kg))}</td><td class="num">${fmtNum(num(e.wasser))}</td><td>${esc(e.notiz||"")}</td></tr>`).join("")}
