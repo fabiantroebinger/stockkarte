@@ -1251,7 +1251,7 @@ function serieCard(s){
   const ns=nextStep(s);
   const f=COUNTS.map(([k,l],i)=>`<div><b>${num(s[k])!=null?esc(s[k]):"–"}</b><span>${l}</span>${i&&num(s[k])!=null?`<em>${pct(s[k],s.umgelarvt)}</em>`:""}</div>`).join("");
   return `<section class="panel">
-    <div class="row"><h3 style="font-weight:700">${esc(s.name)}</h3>${s.status==="abgeschlossen"?`<span class="chip mut">abgeschlossen</span>`:""}${exChip(s)}<span class="spacer"></span>${(()=>{const k=state.koeniginnen.filter(x=>x.serieId===s.id).length; return (k||num(s.geschluepft)||num(s.begattet))?`<button class="btn ghost" data-act="zb-from-serie" data-id="${esc(s.id)}">Zuchtbuch${k?" ("+k+")":""}</button>`:"";})()}<button class="btn ghost" data-act="edit-serie" data-id="${esc(s.id)}">Bearbeiten</button></div>
+    <div class="row"><h3 style="font-weight:700">${esc(s.name)}</h3>${!inSZ(s.umlarvtag)&&SZ()===year?`<span class="chip warn">Saison ${esc((s.umlarvtag||"").slice(0,4))}</span>`:""}${s.status==="abgeschlossen"?`<span class="chip mut">abgeschlossen</span>`:""}${exChip(s)}<span class="spacer"></span>${(()=>{const k=state.koeniginnen.filter(x=>x.serieId===s.id).length; return (k||num(s.geschluepft)||num(s.begattet))?`<button class="btn ghost" data-act="zb-from-serie" data-id="${esc(s.id)}">Zuchtbuch${k?" ("+k+")":""}</button>`:"";})()}<button class="btn ghost" data-act="edit-serie" data-id="${esc(s.id)}">Bearbeiten</button></div>
     <dl class="kv">
       <div><dt>Umlarvtag</dt><dd>${wday(s.umlarvtag)} ${fmtDate(s.umlarvtag)}</dd></div>
       <div><dt>Schlupf</dt><dd>${wday(addDays(s.umlarvtag,12))} ${fmtDate(addDays(s.umlarvtag,12))}</dd></div>
@@ -1266,23 +1266,27 @@ function serieCard(s){
 }
 
 function viewZucht(){
-  const all = sortSerien(state.serien.filter(s=>inSZ(s.umlarvtag)));
-  const aktiv = activeSerien().filter(s=>inSZ(s.umlarvtag));
+  // In der laufenden Saison auch schon geplante Serien fürs nächste Jahr zeigen
+  const sichtbar = s => inSZ(s.umlarvtag) || (SZ()===year && (s.umlarvtag||"") > year+"-12-31");
+  const all = sortSerien(state.serien.filter(sichtbar));
+  const aktiv = activeSerien().filter(sichtbar);
   const shown = state.zshow==="alle" ? all.slice().reverse() : aktiv;
-  const yr = all;
+  const yr = all.filter(s=>inSZ(s.umlarvtag));
+  const tl = aktiv.filter(s=>s.umlarvtag<=addDays(todayISO(),45));
   const sum = k => yr.reduce((a,s)=>a+(num(s[k])||0),0);
   let h = `<div class="row"><h2>Königinnenzucht</h2><span class="spacer"></span>
     ${all.some(s=>s.beispiel)?`<button class="btn ghost" data-act="clear-zucht-examples">Beispiele entfernen</button>`:""}
     <button class="btn" data-act="zucht-plan">Ablauf anpassen</button>
     ${aktiv.length?`<button class="btn" data-act="zucht-ics">In Kalender übernehmen</button>`:""}
     <button class="btn primary" data-act="new-serie">+ Serie</button></div>`;
+  if(!all.length && state.serien.some(s=>s.umlarvtag && !inSZ(s.umlarvtag))) return h + `<div class="empty"><h3>Keine Serien in der Saison ${esc(SZ())}</h3><p>Deine Serien liegen in anderen Jahren. Oben bei „Saison“ das Jahr wechseln.</p><div class="row"><button class="btn primary" data-act="new-serie">+ Serie</button></div></div>`;
   if(!all.length) return h + `<div class="empty"><h3>Noch keine Zuchtserien</h3><p>Lege eine Serie mit ihrem Umlarvtag an. Die App rechnet alle Arbeiten von der Zuchtwabe bis zum Zeichnen aus, zeigt sie als Arbeitsliste und Zeitleiste und erinnert per Kalender. Mehrere Serien im Wochenabstand legst du in einem Schritt an.</p>
     <div class="row"><button class="btn primary" data-act="new-serie">Erste Serie anlegen</button><button class="btn" data-act="zucht-examples">Mit Beispielserien ausprobieren</button></div></div>`;
   // Quote je Stufe nur über Serien, bei denen diese Stufe schon gezählt ist
   const rate = k => { const ss=yr.filter(s=>num(s[k])!=null && num(s.umgelarvt)); const base=ss.reduce((a,s)=>a+num(s.umgelarvt),0); return base ? Math.round(ss.reduce((a,s)=>a+num(s[k]),0)/base*100) : null; };
   if(yr.length) h += `<div class="season"><span><b>${yr.length}</b>Serien ${SZ()}</span>${COUNTS.map(([k,l],i)=>{ const r=i?rate(k):null; return `<span><b>${fmtNum(sum(k),0)}</b>${l}${r!=null?" ("+r+" %)":""}</span>`; }).join("")}</div>`;
   h += `<section class="panel"><div class="row"><h3>Arbeiten</h3><span class="sub">überfällig, heute und die nächsten 14 Tage</span></div>${zuchtAgenda()}</section>`;
-  if(aktiv.length) h += `<div class="group"><div class="group-head"><h3>Zeitleiste</h3><span class="sub">laufende Serien</span></div>${zuchtTimeline(aktiv)}</div>`;
+  if(tl.length) h += `<div class="group"><div class="group-head"><h3>Zeitleiste</h3><span class="sub">laufende Serien${tl.length<aktiv.length?", geplante ab dem Umlarvtag":""}</span></div>${zuchtTimeline(tl)}</div>`;
   h += `<div class="group"><div class="group-head"><h3>Serien</h3><span class="spacer"></span><div class="filters"><button data-act="zshow" data-id="aktiv" aria-pressed="${state.zshow!=="alle"}">Laufend (${aktiv.length})</button><button data-act="zshow" data-id="alle" aria-pressed="${state.zshow==="alle"}">Alle (${all.length})</button></div></div>
     ${shown.length?`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${shown.map(serieCard).join("")}</div>`:`<p class="sub" style="margin:0">Keine laufenden Serien.</p>`}</div>`;
   return h;
@@ -1407,7 +1411,8 @@ function viewZuchtbuch(){
   if(!list.length) return h + `<div class="empty"><p>Keine Königinnen in dieser Auswahl.</p></div>`;
   h += `<div class="tablebox"><table class="zb"><thead><tr><th>Nr.</th><th>Jahrgang</th><th>Serie</th><th>Mutter / Linie</th><th>Begattung</th><th>Status</th><th>Verbleib</th><th class="num">Bewertung</th></tr></thead><tbody>
   ${list.map(x=>{ const st=qStatus(x.status); const avg=qAvg(x); const ser=state.serien.find(s=>s.id===x.serieId);
-    const verbleib = x.status==="im Volk" ? volkName(x.volkId) : x.status==="abgegeben" ? [x.empfaenger, x.abgabe?fmtDate(x.abgabe):""].filter(Boolean).join(", ") : "";
+    const eu = Q_IN_UNIT.includes(x.status) ? unitOfQueen(x.id) : null;
+    const verbleib = x.status==="im Volk" ? volkName(x.volkId) : x.status==="abgegeben" ? [x.empfaenger, x.abgabe?fmtDate(x.abgabe):""].filter(Boolean).join(", ") : eu ? "Einheit "+eu.nr+(eu.ort?", "+eu.ort:"") : "";
     return `<tr data-act="edit-queen" data-id="${esc(x.id)}" tabindex="0">
       <td class="nr">${esc(x.nr||"–")}</td><td>${qColorDot(x.jahr)} ${esc(x.jahr||"–")}</td><td>${esc(ser?.name||"–")}</td>
       <td>${esc(x.mutter||"–")}</td><td>${esc(x.begattung||"–")}</td>
@@ -1445,7 +1450,9 @@ function queenModal(qx){
       ${F("Abgabedatum",inp("abgabe",qx.abgabe,'type="date"'))}
       ${F("Preis",inp("preis",qx.preis,'inputmode="decimal" placeholder="€"'))}
       ${F("Bewertung (4 = sehr gut)",`<div class="rate4">${Q_BEW.map(([k,l])=>`<div class="field"><span class="lab">${l}</span>${seg(k,[["1","1"],["2","2"],["3","3"],["4","4"]],qx[k])}</div>`).join("")}</div>`,"full")}
-      ${(()=>{const u=qx.id && state.einheiten.find(e=>e.queenId===qx.id); return u?F("Sitzt in Begattungseinheit",`<span style="padding:9px 0"><strong>${esc(u.nr)}</strong> · ${esc(u.ort||"")} · ${esc(eStat(u.status)[1])}</span>`,"full"):"";})()}
+      ${(()=>{ if(!state.einheiten.length) return ""; const cur=unitOfQueen(qx.id);
+        const us=sortUnits(state.einheiten.filter(u=>u.id===cur?.id || !u.queenId || !queenById(u.queenId)));
+        return F("Begattungseinheit",`<select id="f-qunit" name="unitId"><option value="">– keine –</option>${us.map(u=>`<option value="${esc(u.id)}" ${u.id===cur?.id?"selected":""}>${esc(u.nr)}${u.ort?" · "+esc(u.ort):""} · ${esc(eStat(u.status)[1])}</option>`).join("")}</select><span class="hint">Bei Status unbegattet oder begattet. Status, Schlupf, „Begattet / Eilage seit“ und Serie gelten dann auch für die Einheit. Bei „im Volk“, „abgegeben“ oder „verloren“ wird die Einheit frei.</span>`,"full"); })()}
       ${F("Notiz",`<textarea id="f-qnotiz" name="notiz">${esc(qx.notiz||"")}</textarea>`,"full")}
     </div>
     <div id="confirm-slot"></div>
@@ -1483,7 +1490,7 @@ async function saveQueen(body, rec){
     const herkunft = `Eigenzucht ${body.nr}`;
     if(v && (v.koeniginJahr!==body.jahr || v.herkunft!==herkunft || (body.plaettchen && v.koeniginNr!==body.plaettchen))){ const vb={...v, koeniginJahr:body.jahr||v.koeniginJahr, herkunft, ...(body.rasse?{rasse:body.rasse}:{}), ...(body.plaettchen?{koeniginNr:body.plaettchen}:{})}; delete vb.geaendert; await store.save("voelker", vb); }
   }
-  await store.save("koeniginnen", body);
+  return await store.save("koeniginnen", body);
 }
 
 async function zbCsv(){
@@ -1627,6 +1634,9 @@ function unitModal(u){
       ${F("Standort",inp("ort",u.ort,'list="eorte3"')+`<datalist id="eorte3">${orte.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>`)}
       ${F("NFC-Aufkleber",inp("nfc",u.nfc,'placeholder="noch keiner" autocomplete="off" spellcheck="false" style="font-family:var(--f-mono)"'))}
       ${F("Zyklen genutzt",`<span class="val" style="padding:9px 0">${esc(u.zyklen||0)}</span>`)}
+      ${(()=>{ const frei=sortQueens(state.koeniginnen.filter(k=>k.id===u.queenId || (Q_IN_UNIT.includes(k.status) && !unitOfQueen(k.id))));
+        return F("Königin aus dem Zuchtbuch",`<select id="f-eq1" name="queenId"><option value="">– keine –</option>${frei.map(k=>`<option value="${esc(k.id)}" ${k.id===u.queenId?"selected":""}>${esc(k.nr)} · ${esc(k.jahr||"")} · ${esc(qStatus(k.status)[1])}${k.begattetAm?" seit "+fmtDate(k.begattetAm):""}</option>`).join("")}</select><span class="hint">Die Einheit übernimmt Status, Schlupf, „Begattet / Eilage seit“ und Serie der Königin. Ändern im Zuchtbuch gleicht die Einheit mit an.</span>`,"full"); })()}
+      ${q?F("Daten der Königin",`<dl class="kv" style="margin:0">${[["Nr.",esc(q.nr)+" "+qColorDot(q.jahr)],["Jahrgang",esc(q.jahr||"–")],["Serie",esc(serieById(q.serieId)?.name||"–")],["Abstammung",[q.mutter,...lineage(q).slice(1).map(l=>l.q?l.q.nr:l.text)].filter(Boolean).map(esc).join(" ← ")||"–"],["Rasse",esc(q.rasse||"–")],["Begattung",esc(q.begattung||"–")],["Vaterseite",esc(q.vater||"–")],["Geschlüpft",q.schlupf?fmtDate(q.schlupf):"–"],["Begattet / Eilage seit",q.begattetAm?fmtDate(q.begattetAm):"–"],["Plättchen",esc(q.plaettchen||"–")]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`,"full"):""}
       ${F("Notiz",`<textarea id="f-enotiz" name="notiz">${esc(u.notiz||"")}</textarea>`,"full")}
     </div>
     ${(u.verlauf||[]).length?`<div><span class="lab sub">Verlauf</span><div class="evlog">${(u.verlauf||[]).slice().reverse().map(v=>`<div><span>${fmtDate(v.datum)}</span><span>${esc(v.text)}</span></div>`).join("")}</div></div>`:""}
@@ -1646,6 +1656,40 @@ function nextFreeNr(pre, start, used){
   let i=Math.max(0,start); const mk=k=>pre+String(k).padStart(2,"0");
   while(queenByNr(mk(i)) || used.has(mk(i))) i++;
   used.add(mk(i)); return mk(i);
+}
+// Königin <-> Begattungseinheit: die Einheit übernimmt Status, Schlupf, Begattet/Eilage seit und Serie der Königin
+const Q_IN_UNIT = ["unbegattet","begattet"];
+const unitOfQueen = qid => qid ? state.einheiten.find(u=>u.queenId===qid) : null;
+function eVonKoenigin(u, q, datum){
+  u.queenId=q.id; u.status = q.status==="begattet" ? "begattet" : "unbegattet";
+  if(q.serieId) u.serieId=q.serieId;
+  if(q.schlupf) u.schlupfAm=q.schlupf;
+  if(u.status==="begattet") u.begattetAm = q.begattetAm || u.begattetAm || datum; else delete u.begattetAm;
+  delete u.zelleAm;
+}
+// fehlende Daten der Königin aus der Einheit ergänzen, damit Zuchtbuch und Einheit gleich sind
+async function qVonEinheit(q, u){ const p={};
+  if(u.status==="begattet" && u.begattetAm && !q.begattetAm) p.begattetAm=u.begattetAm;
+  if(u.schlupfAm && !q.schlupf) p.schlupf=u.schlupfAm;
+  if(u.serieId && !q.serieId) p.serieId=u.serieId;
+  if(Object.keys(p).length) await updQueen(q.id, p); }
+async function eKoppeln(q, unitId, datum){
+  datum ||= todayISO(); if(!Q_IN_UNIT.includes(q.status)) unitId="";
+  for(const o of state.einheiten.filter(x=>x.queenId===q.id && x.id!==unitId)){
+    const u={...o}; delete u.geaendert; delete u.queenId; delete u.zelleAm; delete u.schlupfAm; delete u.begattetAm; delete u.serieId;
+    u.status="befuellt"; u.befuelltAm=datum;
+    u.verlauf=withLog(u,datum, Q_IN_UNIT.includes(q.status) ? `Königin ${q.nr} herausgenommen` : `Königin ${q.nr} entnommen (${qStatus(q.status)[1]}${q.status==="im Volk"&&q.volkId?": "+volkName(q.volkId):""})`);
+    await store.save("einheiten",u); }
+  if(!unitId || !Q_IN_UNIT.includes(q.status)) return;
+  const u0=state.einheiten.find(x=>x.id===unitId); if(!u0) return;
+  const u={...u0}; delete u.geaendert; const neu = u0.queenId!==q.id;
+  const sig = x => JSON.stringify([x.queenId,x.status,x.begattetAm||"",x.schlupfAm||"",x.serieId||""]);
+  eVonKoenigin(u,q,datum);
+  if(neu){ if(u0.status==="leer"||u0.status==="befuellt") u.zyklen=(num(u.zyklen)||0)+1;
+    const alt=queenById(u0.queenId); u.verlauf=withLog(u,datum,`Königin ${q.nr} zugeordnet (${q.status})${alt?", statt "+alt.nr:""}`); }
+  else if(sig(u)===sig(u0)) return;
+  else if(u0.status!=="begattet" && u.status==="begattet") u.verlauf=withLog(u,u.begattetAm||datum,"Eilage, begattet");
+  await store.save("einheiten",u); await qVonEinheit(q,u);
 }
 async function updQueen(id, patch){ const q=queenById(id); if(!q) return; const b={...q, ...patch}; delete b.geaendert; await store.save("koeniginnen", b); }
 async function applyEAction(action, ids, d){
@@ -1680,6 +1724,7 @@ async function applyEAction(action, ids, d){
         u.queenId = await store.save("koeniginnen",{nr, jahr:d.jahr||datum.slice(0,4), ...(ser?{serieId:ser.id, schlupf:addDays(ser.umlarvtag,12)}:{}), mutter:d.mutter||ser?.zuchtmutter||"", begattung:d.begattung||ser?.belegstelle||"", status:st, ...(st==="begattet"?{begattetAm:datum}:{}), notiz:`Begattungseinheit ${u.nr}`, ...(u.beispiel?{beispiel:true}:{})});
         q={nr, status:st};
       }
+      if(q.id){ const qq=queenById(q.id)||q; eVonKoenigin(u, qq, datum); u.zyklen=(num(u.zyklen)||0)+1; u.verlauf=withLog(u,datum,`Königin ${qq.nr} zugesetzt (${u.status})`); await store.save("einheiten", u); await qVonEinheit(qq,u); n++; continue; }
       const st = q.status==="unbegattet" || (d.qstatus==="unbegattet" && d.quelle!=="vorhanden") ? "unbegattet" : "begattet";
       u.status=st; if(st==="begattet") u.begattetAm=datum; else u.schlupfAm=datum;
       if(d.serieId) u.serieId=d.serieId; u.zyklen=(num(u.zyklen)||0)+1;
@@ -3908,15 +3953,20 @@ document.addEventListener("submit", ev=>{
         const name = m ? m[1]+(parseInt(m[2],10)+i) : `${body.name} (${i+1})`;
         await store.save("serien",{name, umlarvtag:addDays(body.umlarvtag, i*abstand), zuchtmutter:body.zuchtmutter||"", pflegevolk:body.pflegevolk||"", belegstelle:body.belegstelle||"", status:"aktiv", erledigt:{}});
       }
-      toast(mehr ? `${mehr+1} Serien angelegt` : rec.id ? "Serie gespeichert" : "Serie angelegt");
+      const sj=body.umlarvtag.slice(0,4); const weg = !(sj===SZ() || (SZ()===year && sj>year));
+      toast((mehr ? `${mehr+1} Serien angelegt` : rec.id ? "Serie gespeichert" : "Serie angelegt") + (weg?`. Sie gehört zur Saison ${sj}: oben bei „Saison“ ${sj} wählen.`:""));
     });
   } else if(kind==="queen"){
     if(!d.nr){ toast("Bitte eine Nummer eingeben."); $("#f-nr").focus(); return; }
     const dup = state.koeniginnen.find(k=>k.id!==rec.id && (k.nr||"").toLowerCase()===d.nr.toLowerCase());
     if(dup){ toast(`Die Nummer ${d.nr} gibt es schon.`); $("#f-nr").focus(); return; }
     if(d.status==="im Volk" && !d.volkId){ toast("Bitte das Volk wählen, in dem die Königin sitzt."); $("#f-qvolk").focus(); return; }
-    const body={...d}; if(rec.beispiel) body.beispiel=true; if(rec.id) body.id=rec.id;
-    closeModal(false); busy(async()=>{ await saveQueen(body, rec); toast(rec.id?"Königin gespeichert":"Königin eingetragen"); });
+    const unitId = d.unitId||""; const body={...d}; delete body.unitId; if(rec.beispiel) body.beispiel=true; if(rec.id) body.id=rec.id;
+    if(unitId && !Q_IN_UNIT.includes(d.status) && unitOfQueen(rec.id)?.id!==unitId){ toast("In eine Begattungseinheit kommt nur eine unbegattete oder begattete Königin. Status ändern oder Einheit auf „– keine –“ setzen."); return; }
+    closeModal(false); busy(async()=>{ const id=await saveQueen(body, rec); const q=queenById(id||rec.id);
+      let extra=""; if(q && (unitId || unitOfQueen(q.id))){ const vor=unitOfQueen(q.id); await eKoppeln(q, unitId, todayISO()); const nach=unitOfQueen(q.id);
+        if(nach && nach.id!==vor?.id) extra=`, Einheit ${nach.nr} zugeordnet`; else if(!nach && vor) extra=`, Einheit ${vor.nr} ist frei`; else if(nach) extra=`, Einheit ${nach.nr} angeglichen`; }
+      toast((rec.id?"Königin gespeichert":"Königin eingetragen")+extra); });
   } else if(kind==="restore"){
     const obj = modalCtx.obj; closeModal(false);
     busy(async()=>{ await store.replaceAll(obj.daten, obj.fotos); state.esel.clear(); state.vsel.clear(); await Sync.afterRestore(); toast(Sync.connected()?"Sicherung eingelesen, auch in "+Sync.p.name+" ersetzt":"Sicherung eingelesen"); });
@@ -3959,7 +4009,12 @@ document.addEventListener("submit", ev=>{
     if(state.einheiten.some(u=>u.id!==rec.id && (u.nr||"").toLowerCase()===d.nr.toLowerCase())){ toast(`Die Nummer ${d.nr} gibt es schon.`); return; }
     if(d.nfc){ d.nfc=d.nfc.toLowerCase(); const h=nfcFind(d.nfc); if(h && h.rec.id!==rec.id){ toast(`Dieser Aufkleber gehört schon zu „${nfcRecName(h)}“.`); return; } }
     const body={...rec, nr:d.nr, typ:d.typ, ort:d.ort||"", notiz:d.notiz||""}; delete body.geaendert; if(d.nfc) body.nfc=d.nfc; else delete body.nfc;
-    closeModal(false); busy(async()=>{ await store.save("einheiten", body); toast("Einheit gespeichert"); });
+    const qNeu=d.queenId||"", qAlt=rec.queenId && queenById(rec.queenId) ? rec.queenId : "";
+    closeModal(false); busy(async()=>{ const t=todayISO(); let msg="Einheit gespeichert";
+      if(qNeu!==qAlt && !qNeu){ const alt=queenById(qAlt); delete body.queenId; delete body.zelleAm; delete body.schlupfAm; delete body.begattetAm; delete body.serieId; body.status="befuellt"; body.befuelltAm=t; body.verlauf=withLog(body,t,`Königin ${alt?.nr||""} herausgenommen`); msg+=", Königin herausgenommen"; }
+      await store.save("einheiten", body);
+      if(qNeu && qNeu!==qAlt){ const q=queenById(qNeu); if(q){ await eKoppeln(q, rec.id, t); msg+=`, Königin ${q.nr} zugeordnet`; } }
+      toast(msg); });
   } else if(kind==="zbbulk"){
     const ser = state.serien.find(s=>s.id===d.serieId); const n = Math.min(200, parseInt(d.anzahl||"0",10)||0);
     if(!ser){ toast("Bitte eine Serie wählen."); return; }

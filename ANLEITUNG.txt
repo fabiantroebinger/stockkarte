@@ -70,8 +70,13 @@ EINRICHTUNG (einmalig)
 Tipp: Schick Claude die Client-ID, dann wird sie fest in die App
 eingetragen und du musst sie auf keinem Gerät mehr eintippen.
 
-Handy als App: Android (Chrome) Menü ⋮ → „App installieren“;
-iPhone (Safari) Teilen → „Zum Home-Bildschirm“.
+Handy als App:
+  • iPhone (Safari): Teilen → „Zum Home-Bildschirm“.
+  • Android: die Seite in GOOGLE CHROME öffnen (nicht im Samsung-Browser
+    und nicht direkt aus WhatsApp/Mail heraus, dort erst „In Chrome
+    öffnen“ wählen). Dann rechts oben ⋮ → „App installieren“ bzw. „Zum
+    Startbildschirm hinzufügen“ → „Installieren“. Erscheint der Punkt
+    nicht: Seite einmal neu laden und ein paar Sekunden warten.
 
 
 WICHTIG
@@ -174,8 +179,9 @@ Für den Verkäufer:
   • Link am Handy öffnen (iPhone: in Safari, Android: in Chrome).
     Oben steht dann „Verkauf für …“ mit seinem Namen.
   • GENAU AUF DIESER SEITE: Teilen → „Zum Home-Bildschirm“ (iPhone)
-    bzw. ⋮ → „Zum Startbildschirm hinzufügen“ (Android). Das Symbol heißt
-    „Verkauf“ und öffnet direkt den Verkauf mit seinem Zugang.
+    bzw. in Chrome ⋮ → „App installieren“ / „Zum Startbildschirm
+    hinzufügen“ → „Installieren“ (Android). Das Symbol öffnet direkt den
+    Verkauf mit seinem Zugang, am Android als eigene App „Tröbinger Verkauf“.
   • Ein früher angelegtes Symbol, das nur die leere Stockkarte zeigt:
     löschen und neu anlegen. Oder darin auf „Link einfügen und starten“
     tippen, nachdem der Link kopiert wurde.
@@ -292,3 +298,26 @@ Hinweise, Liefer-/Abholdatum, Telefon.
   • Läuft über dieselbe Verbindung wie die Geschenk-Bestellungen, das Skript
     muss dafür nicht erneuert werden. In der Google-Tabelle stehen Bestellungen
     mit im Blatt „Geschenke“.
+
+
+ZUCHT: SERIEN FÜRS NÄCHSTE JAHR
+-------------------------------
+Eine Serie mit Umlarvtag im nächsten Jahr erscheint unter „Zucht“ schon in
+der laufenden Saison, mit dem Hinweis „Saison 2027“ o. ä. In der Zeitleiste
+taucht sie erst rund 6 Wochen vor dem Umlarvtag auf.
+
+
+KÖNIGIN UND BEGATTUNGSEINHEIT VERKNÜPFEN
+----------------------------------------
+Damit Zuchtbuch und Begattungseinheiten immer gleich sind:
+  • Im Zuchtbuch bei der Königin „Begattungseinheit“ wählen, oder
+  • bei der Einheit unter „Begattung“ das Feld „Königin aus dem Zuchtbuch“.
+Die Einheit übernimmt dann Status (unbegattet/begattet), Schlupf,
+„Begattet / Eilage seit“ und Serie der Königin. Bei der Einheit stehen auch
+Abstammung, Begattung, Vaterseite usw. der Königin.
+  • Änderst du die Königin im Zuchtbuch, z. B. das Datum der Eilage, wird
+    die Einheit mit angeglichen.
+  • Fehlt im Zuchtbuch ein Datum, das die Einheit kennt, wird es ergänzt.
+  • Setzt du die Königin auf „im Volk“, „abgegeben“ oder „verloren“, wird
+    die Einheit frei (befüllt, bereit für die nächste Zelle).
+  • Im Zuchtbuch steht unter „Verbleib“, in welcher Einheit sie sitzt.
