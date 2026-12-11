@@ -295,6 +295,8 @@ html,body{overflow-x:clip;max-width:100%}
 .bewz:hover,.bewz:focus-visible{background:var(--sunk)}
 .bewz .bm{font-family:var(--f-mono);text-align:right}.bewz .bt{overflow-wrap:anywhere}.bewz .be{color:var(--accent);font-size:.8rem;white-space:nowrap}
 @media (max-width:480px){.bewz{grid-template-columns:auto 56px minmax(0,1fr)}.bewz .be{display:none}}
+.vnav{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.vnav .btn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.vnav .btn:last-child{justify-self:end}.vnav .btn:first-child{justify-self:start}
 .egrow{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:6px;margin-bottom:6px}
 .posrow input,.posrow select{padding:7px 8px;font-size:.88rem;min-width:0}
 .posrow .btn{padding:4px 8px}
@@ -714,7 +716,13 @@ function viewDetail(vid){
   const kg = allE.filter(e=>e.typ==="ernte" && inSZ(e.datum)).reduce((s,e)=>s+ernteAnteil(e,vid),0);
   const kgAnt = allE.filter(e=>e.pauschal && inSZ(e.datum)).reduce((s,e)=>s+ernteAnteil(e,vid),0);
   const jahresKg = {}; allE.filter(e=>e.typ==="ernte").forEach(e=>{const y=(e.datum||"").slice(0,4); jahresKg[y]=(jahresKg[y]||0)+ernteAnteil(e,vid);});
+  // Nachbarvölker am selben Stand, in der Reihenfolge der Übersicht (Platz, dann Name)
+  const reihe=state.voelker.filter(x=>x.standId===v.standId && (x.status!=="aufgelöst" || x.id===v.id)).sort(byPlatz);
+  const i=reihe.findIndex(x=>x.id===v.id), vor=i>0?reihe[i-1]:null, nach=i<reihe.length-1?reihe[i+1]:null;
+  const vName = x => x.name+(platzNr(x)?" · Platz "+platzNr(x):"");
+  const nav = reihe.length>1 ? `<div class="vnav"><button class="btn" data-act="open" data-id="${esc(vor?.id||"")}" ${vor?"":"disabled"} aria-label="Vorheriges Volk">‹ ${vor?esc(vName(vor)):"Anfang"}</button><span class="sub">${i+1} / ${reihe.length}</span><button class="btn" data-act="open" data-id="${esc(nach?.id||"")}" ${nach?"":"disabled"} aria-label="Nächstes Volk">${nach?esc(vName(nach)):"Ende"} ›</button></div>` : "";
   return `<div class="row"><button class="btn ghost" data-act="back">← Alle Völker</button></div>
+  ${nav}
   <div class="detail">
     <section class="panel">
       <div class="head row" style="flex-wrap:nowrap"><div class="qhex ${qc&&qc[0]==="weiß"?"outline":""} ${qhexCls(v)}" style="--q-c:${qc?qc[1]:"var(--line)"}">${esc(qhexText(v))}</div>
