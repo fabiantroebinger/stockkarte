@@ -4027,8 +4027,11 @@ $("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.tab==="geschenke" && VKS
 
 window.addEventListener("hashchange", ()=>{ if(state.loaded) nfcAufruf(); });
 VK = vkBoot();
+// Manifest: Imker immer; Verkäufer nur außerhalb von iPhone/iPad (dort hat die Home-Bildschirm-App einen eigenen Speicher und bräuchte den Link mit Schlüssel)
+const istIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+if(!VK || !istIOS){ const l=document.createElement("link"); l.rel="manifest"; l.href=VK?"manifest-verkauf.webmanifest":"manifest.webmanifest"; document.head.appendChild(l); }
 if(VK) vkStart();
-else { const l=document.createElement("link"); l.rel="manifest"; l.href="manifest.webmanifest"; document.head.appendChild(l); render(); store.init(); }
+else { render(); store.init(); }
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>

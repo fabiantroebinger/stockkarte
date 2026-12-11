@@ -1,0 +1,26 @@
+{
+  "name": "Imkerei Tröbinger – Verkauf",
+  "short_name": "Tröbinger Verkauf",
+  "description": "Verkauf für die Imkerei Tröbinger: Rechnungen, Preisliste, Lager, Bestellungen.",
+  "lang": "de",
+  "start_url": "./?app=verkauf",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1a3a0c",
+  "theme_color": "#c98a00",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "id": "./?app=verkauf"
+}
