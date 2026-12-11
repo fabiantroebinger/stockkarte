@@ -106,6 +106,9 @@ dl.kv dd{margin:0;font-family:var(--f-mono);font-size:.9rem;font-variant-numeric
 .gbody{flex:1;min-width:0;cursor:pointer}
 .gtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.gtop b{font-family:var(--f-mono);font-weight:500}.gname{font-weight:600}
 .gkonf{white-space:pre-wrap;font-size:.9rem;margin:3px 0 2px}
+.garow{display:grid;grid-template-columns:minmax(0,1fr) 36px 56px 36px 32px;gap:4px;align-items:center;margin-bottom:6px}
+.garow .ganame{overflow-wrap:anywhere}.garow .btn{padding:4px 0;min-width:0}.garow input{text-align:center;padding:6px 2px}
+#ga-add{margin-top:2px}
 .gvorl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.gvorl .btn{padding:3px 9px;font-size:.8rem}
 .gerl{display:flex;gap:8px;align-items:center;font-weight:600}.gerl input{width:20px;height:20px}
 
@@ -287,6 +290,11 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;f
 /* iPhone zoomt bei Eingabefeldern unter 16px hinein und bleibt vergrößert */
 @media (pointer:coarse){input,select,textarea{font-size:16px !important}}
 html,body{overflow-x:clip;max-width:100%}
+.bewl{display:grid;gap:2px}
+.bewz{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:auto 64px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px 4px;border-bottom:1px solid var(--line);font-size:.9rem}
+.bewz:hover,.bewz:focus-visible{background:var(--sunk)}
+.bewz .bm{font-family:var(--f-mono);text-align:right}.bewz .bt{overflow-wrap:anywhere}.bewz .be{color:var(--accent);font-size:.8rem;white-space:nowrap}
+@media (max-width:480px){.bewz{grid-template-columns:auto 56px minmax(0,1fr)}.bewz .be{display:none}}
 .egrow{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:6px;margin-bottom:6px}
 .posrow input,.posrow select{padding:7px 8px;font-size:.88rem;min-width:0}
 .posrow .btn{padding:4px 8px}
@@ -588,7 +596,7 @@ function render(){
   if(VK){ vkRender(); return; }
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(state.volkId ? b.dataset.tab==="voelker" : b.dataset.tab===state.tab)));
   renderSeason();
-  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer",geschenke:"+ Geschenk"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
+  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer",geschenke:"+ Geschenk",eigen:"+ Eigengebrauch"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
   const v = $("#view");
   if(!state.loaded){ v.innerHTML = `<div class="status">Stockkarten werden geladen …</div>`; return; }
   let html = state.note ? `<div class="status ${state.mode!=="db"?"warn":""}">${esc(state.note)}</div>` : "";
@@ -2429,10 +2437,29 @@ function vkBestand(lid, aid){
 const lagerSelect = (name, val, liste=lagerListe(), mitBestand) => `<select name="${name}" id="f-${name}">${liste.map(l=>`<option value="${esc(l.id)}" ${l.id===val?"selected":""}>${esc(l.name)}</option>`).join("")}</select>`;
 function letztesLager(){ const l=lagerListe(); const v=localStorage.getItem(VK?"stockkarte-vk-lager":"stockkarte-lager"); return l.some(x=>x.id===v) ? v : (VK ? l[0]?.id : HAUPT); }
 const merkeLager = id => { try{ localStorage.setItem(VK?"stockkarte-vk-lager":"stockkarte-lager", id); }catch(e){} };
+const LB_ART={zugang:"Zugang",abgang:"Abgang",inventur:"Inventur",umbuchung:"Umbuchung"};
+// eine Zeile der Bewegungsliste: Lagerbuchungen lassen sich bearbeiten, Belege öffnen den Beleg
+const bewZeile = (h, mitArtikel) => `<button type="button" class="bewz" data-act="${h.doc?"v-open":"lb-edit"}" data-id="${esc(h.doc||h.id)}"><span>${fmtDate(h.datum)}</span><span class="bm" style="color:${h.menge<0?"var(--bad)":"var(--ok)"}">${h.menge>0?"+":""}${fmtNum(h.menge,2)}</span><span class="bt">${mitArtikel?`<b>${esc(artikelById(h.aid)?.name||"?")}</b> · `:""}${esc(h.text)}${mehrLager()?` <span class="sub">· ${esc(lagerName(h.lagerId))}</span>`:""}</span><span class="be">${h.doc?"Beleg ›":"Bearbeiten ›"}</span></button>`;
+function lbModal(id){
+  const m=state.lagerbew.find(x=>x.id===id); if(!m){ toast("Diese Buchung gibt es nicht mehr."); return; }
+  const a=artikelById(m.artikelId); const partner=m.umId?state.lagerbew.find(x=>x.umId===m.umId && x.id!==m.id):null;
+  const kassa=m.eigen ? "Gehört zu einem Eigengebrauch. Zum Löschen samt 0-€-Kassabuch-Eintrag „Verkauf“ → „Eigengebrauch“ nutzen." : m.umId ? `Umbuchung: Die Gegenbuchung in ${esc(lagerName(lagerVon(partner)))} wird mit geändert bzw. gelöscht.` : m.art==="zugang" ? "War der Zugang ein Einkauf mit Ausgabe im Kassabuch, dort bitte selbst mit anpassen." : "";
+  openModal(`<div class="row"><h2>Lagerbuchung</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0"><b>${esc(a?.name||"gelöschter Artikel")}</b> · ${esc(LB_ART[m.art]||m.art||"")}${mehrLager()?" · "+esc(lagerName(lagerVon(m))):""}</p>
+    <div class="fields">
+      ${F("Datum",`<input type="date" name="datum" value="${esc(m.datum||todayISO())}">`)}
+      ${F("Menge",inp("menge",fmtNum(num(m.menge)||0,2),'inputmode="decimal" required')+`<span class="hint">Plus = kommt ins Lager, Minus = geht hinaus.</span>`)}
+      ${mehrLager()&&!m.umId?F("Lager",lagerSelect("lagerId",lagerVon(m)),"full"):""}
+      ${F("Text",inp("text",m.text||""),"full")}
+    </div>
+    ${kassa?`<p class="hint" style="margin:0">${kassa}</p>`:""}
+    <div id="confirm-slot"></div>
+    <div class="row"><button class="btn danger" type="button" data-act="lb-ask-del">Löschen</button><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"lagerbew", rec:m, partner});
+}
 function bewegungen(aid){
-  const out = state.lagerbew.filter(m=>m.artikelId===aid).map(m=>({datum:m.datum, menge:num(m.menge)||0, text:m.text||({zugang:"Zugang",abgang:"Abgang",inventur:"Inventur"})[m.art]||"", id:m.id}));
-  for(const d of state.verkaeufe) if(lagertLager(d)) for(const p of d.positionen||[]) if(p.artikelId===aid) out.push({datum:d.datum, menge:-(num(p.menge)||0), text:`${DOC_NAME[d.typ]} ${d.nr} · ${d.kunde?.name||""}`, doc:d.id});
-  return out.sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  const out = state.lagerbew.filter(m=>!aid || m.artikelId===aid).map(m=>({datum:m.datum, menge:num(m.menge)||0, text:m.text||LB_ART[m.art]||"", id:m.id, aid:m.artikelId, lagerId:lagerVon(m), g:m.geaendert||""}));
+  for(const d of state.verkaeufe) if(lagertLager(d)) for(const p of d.positionen||[]) if(p.artikelId && (!aid || p.artikelId===aid)) out.push({datum:d.datum, menge:-(num(p.menge)||0), text:`${DOC_NAME[d.typ]} ${d.nr} · ${d.kunde?.name||""}`, doc:d.id, aid:p.artikelId, lagerId:lagerVon(d), g:d.geaendert||""});
+  return out.sort((a,b)=>(b.datum||"").localeCompare(a.datum||"") || b.g.localeCompare(a.g));
 }
 const sortArtikel = () => state.artikel.slice().sort((a,b)=>(a.aus===true)-(b.aus===true) || (a.nr||a.name||"").localeCompare(b.nr||b.name||"","de",{numeric:true}));
 function viewLagerMehr(){
@@ -2459,8 +2486,12 @@ function viewLagerMehr(){
     ${Object.keys(egM).length?`<tr><td class="sub">Eigengebrauch (Stück)</td>${L.map(l=>`<td class="num sub">${egM[l.id]?fmtNum(egM[l.id],2):"–"}</td>`).join("")}<td class="num sub">${fmtNum(Object.values(egM).reduce((x,y)=>x+y,0),2)}</td></tr>`:""}
   </tbody></table></div>`:`<p class="sub" style="margin:0">In ${SZ()} noch nichts verkauft.</p>`}</section>`;
 }
+function letzteBuchungen(){
+  const h=bewegungen().slice(0,15);
+  return h.length?`<section class="panel"><div class="row"><h3 style="margin:0">Letzte Lagerbuchungen</h3></div><div class="bewl">${h.map(x=>bewZeile(x,true)).join("")}</div><span class="hint">Tippe auf eine Buchung, um sie zu ändern oder zu löschen. Ältere findest du beim Artikel.</span></section>`:"";
+}
 function viewLager(){
-  if(mehrLager()) return viewLagerMehr();
+  if(mehrLager()) return viewLagerMehr() + letzteBuchungen();
   const list = sortArtikel().filter(a=>!a.aus || state.lAlle);
   let wert=0; const rows = list.map(a=>{ const b=bestand(a.id); const p=num(a.preis); if(p&&b>0) wert+=b*p; const low = num(a.mindest)!=null && b<=num(a.mindest);
     return `<tr data-act="l-edit" data-id="${esc(a.id)}" tabindex="0"><td>${esc(a.nr||"")}</td><td>${esc(a.name)}${a.aus?` <span class="chip mut">ausgelistet</span>`:""}</td><td class="num" style="${b<0?"color:var(--bad)":""}">${fmtNum(b,2)} ${esc(a.einheit||"")}</td><td>${low?`<span class="chip ${b<=0?"bad":"warn"}">${b<=0?"leer":"nachfüllen"}</span>`:""}</td><td class="num">${eur(p)}</td><td class="num">${p&&b>0?eur(b*p):"–"}</td><td><button class="btn" style="padding:3px 9px;font-size:.8rem" data-act="l-bew" data-id="${esc(a.id)}">± buchen</button></td></tr>`; }).join("");
@@ -2468,7 +2499,7 @@ function viewLager(){
   <p class="sub" style="margin:0;max-width:70ch">Der Bestand ergibt sich aus Zugängen (abgefüllt, eingekauft), Inventuren und den Lieferscheinen und Rechnungen aus „Verkauf“, die automatisch abbuchen.</p>
   ${list.length?`<div class="season"><span><b>${list.filter(a=>!a.aus).length}</b>Artikel</span><span><b>${eur(wert)}</b>Lagerwert zu Verkaufspreisen</span></div>
   <div class="tablebox"><table class="zb"><thead><tr><th>Nr</th><th>Artikel</th><th class="num">Bestand</th><th></th><th class="num">Preis</th><th class="num">Wert</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-  :`<div class="empty"><p>Noch keine Artikel. Lege an, was du verkaufst oder lagerst, z. B. „Blütenhonig 500 g“, „Waldhonig 250 g“, „Königin begattet“ oder „Gläser 500 g“.</p><button class="btn primary" data-act="l-new">+ Erster Artikel</button></div>`}`;
+  :`<div class="empty"><p>Noch keine Artikel. Lege an, was du verkaufst oder lagerst, z. B. „Blütenhonig 500 g“, „Waldhonig 250 g“, „Königin begattet“ oder „Gläser 500 g“.</p><button class="btn primary" data-act="l-new">+ Erster Artikel</button></div>`}` + letzteBuchungen();
 }
 function artikelModal(a){
   const isNew=!a.id; const hist = isNew?[]:bewegungen(a.id).slice(0,30);
@@ -2483,7 +2514,7 @@ function artikelModal(a){
       ${isNew?F("Anfangsbestand",inp("anfang","",'inputmode="decimal" placeholder="0"')):F("Status",seg("aus",[["","im Verkauf"],["ja","ausgelistet"]],a.aus?"ja":""))}
       ${F("Notiz",`<textarea name="notiz">${esc(a.notiz||"")}</textarea>`,"full")}
     </div>
-    ${!isNew?`<div class="field"><span class="lab">Bestand: ${fmtNum(bestand(a.id),2)} ${esc(a.einheit||"")} · letzte Bewegungen</span>${hist.length?`<div class="evlog">${hist.map(h=>`<div><span>${fmtDate(h.datum)}</span><span style="font-family:var(--f-mono);min-width:60px;text-align:right;color:${h.menge<0?"var(--bad)":"var(--ok)"}">${h.menge>0?"+":""}${fmtNum(h.menge,2)}</span><span>${esc(h.text)}</span></div>`).join("")}</div>`:`<span class="sub">Noch keine.</span>`}</div>`:""}
+    ${!isNew?`<div class="field"><span class="lab">Bestand: ${fmtNum(bestand(a.id),2)} ${esc(a.einheit||"")} · letzte Bewegungen</span>${hist.length?`<div class="bewl">${hist.map(h=>bewZeile(h,false)).join("")}</div><span class="hint">Tippe auf eine Buchung, um sie zu ändern oder zu löschen.</span>`:`<span class="sub">Noch keine.</span>`}</div>`:""}
     <div id="confirm-slot"></div>
     <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="k-ask-del">Löschen</button><button class="btn" type="button" data-act="l-bew" data-id="${esc(a.id)}">± Bestand buchen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
   {kind:"artikel", rec:a});
@@ -2518,6 +2549,32 @@ const egLager = () => modalCtx?.kind==="umbuch" ? ($("#f-von")?.value||HAUPT) : 
 function egNeuBestand(){ const lid=egLager(); document.querySelectorAll("#eg-rows option").forEach(o=>{ const a=artikelById(o.value); if(a) o.textContent=a.name+(VK&&!mehrLager()?"":` (${fmtNum(bestand(a.id, lid||undefined),2)} ${a.einheit||""})`); }); }
 // Eigengebrauch: Lager-Abgang je Artikel + Kassabuch-Eintrag mit 0 €
 function egZeile(arts, sel, lid){ return `<div class="egrow"><select class="eg-art">${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===sel?"selected":""}>${esc(a.name)}${VK&&!lid?"":` (${fmtNum(bestand(a.id, lid||undefined),2)} ${esc(a.einheit||"")})`}</option>`).join("")}</select><input class="eg-menge" type="number" min="0" step="any" inputmode="decimal" placeholder="Menge"><button type="button" class="btn ghost" data-act="eg-weg" aria-label="Zeile entfernen">✕</button></div>`; }
+// Übersicht Eigengebrauch: aus den Lager-Abgängen mit eigen:true
+function eigenEintraege(){
+  const g=new Map();
+  for(const m of state.lagerbew) if(m.eigen){
+    const t=/^Eigengebrauch(?: \(([^)]*)\))?(?:: (.*))?$/.exec(m.text||"")||[];
+    const key=m.egId||m.vkId||(m.datum+"|"+(m.text||"")+"|"+lagerVon(m));
+    const e=g.get(key)||{key, egId:m.egId, vkId:m.vkId, datum:m.datum, von:m.von??(m.vkId?(t[1]||"Verkäufer"):""), zweck:m.zweck??(t[2]||""), lagerId:lagerVon(m), pos:[], ids:[]};
+    e.pos.push({a:artikelById(m.artikelId), id:m.artikelId, m:-(num(m.menge)||0)}); e.ids.push(m.id); g.set(key,e);
+  }
+  return [...g.values()];
+}
+function viewEigen(){
+  const alle=eigenEintraege(); const list=alle.filter(e=>inSZ(e.datum)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  const jeArt=new Map(), jeWer=new Map(); let wert=0, stk=0;
+  for(const e of list){ const w=e.von||"ich"; for(const p of e.pos){ const pr=num(p.a?.preis)||0; const o=jeArt.get(p.id)||{name:p.a?.name||"gelöschter Artikel", einh:p.a?.einheit||"", m:0, w:0}; o.m+=p.m; o.w+=p.m*pr; jeArt.set(p.id,o); wert+=p.m*pr; stk+=p.m; const q=jeWer.get(w)||{m:0,w:0}; q.m+=p.m; q.w+=p.m*pr; jeWer.set(w,q); } }
+  const L=mehrLager();
+  return `<div class="row"><span class="spacer"></span><button class="btn" data-act="csv-eigen" ${list.length?"":"disabled"}>Als CSV speichern</button><button class="btn primary" data-act="eg-new">+ Eigengebrauch</button></div>
+  ${list.length?`<div class="season"><span><b>${list.length}</b>Einträge ${SZ()}</span><span><b>${fmtNum(stk,2)}</b>Stück</span><span><b>${eur(wert)}</b>Wert zu Verkaufspreisen</span></div>
+  <div class="tablebox"><table class="zb" style="min-width:0"><thead><tr><th>Artikel</th><th class="num">Menge</th><th class="num">Wert</th></tr></thead><tbody>
+    ${[...jeArt.values()].sort((a,b)=>b.m-a.m).map(o=>`<tr><td>${esc(o.name)}</td><td class="num">${fmtNum(o.m,2)} ${esc(o.einh)}</td><td class="num">${eur(o.w)}</td></tr>`).join("")}</tbody></table></div>
+  ${jeWer.size>1||!jeWer.has("ich")?`<div class="season">${[...jeWer].map(([k,o])=>`<span><b>${fmtNum(o.m,2)}</b>${esc(k==="ich"?"du selbst":k)} (${eur(o.w)})</span>`).join("")}</div>`:""}
+  <div class="tablebox"><table class="zb"><thead><tr><th>Datum</th><th>Wer</th>${L?"<th>Lager</th>":""}<th>Was</th><th>Wofür</th><th></th></tr></thead><tbody>
+    ${list.map(e=>`<tr><td>${fmtDate(e.datum)}</td><td>${esc(e.von||"du")}</td>${L?`<td>${esc(lagerName(e.lagerId))}</td>`:""}<td>${esc(e.pos.map(p=>`${fmtNum(p.m,2)} × ${p.a?.name||"?"}`).join(", "))}</td><td>${esc(e.zweck||"–")}</td><td><button class="btn ghost" data-act="eg-del" data-id="${esc(e.key)}">Löschen</button></td></tr>`).join("")}</tbody></table></div>
+  <p class="sub" style="margin:0">Wert = Menge × aktueller Verkaufspreis des Artikels. Im Kassabuch stehen diese Einträge mit 0 €. „Löschen“ bucht die Ware zurück ins Lager und entfernt den 0-€-Eintrag im Kassabuch.</p>`
+  :`<div class="empty"><p>In ${SZ()} noch kein Eigengebrauch eingetragen. Tippe auf „+ Eigengebrauch“, wenn du Ware selbst verwendest oder verschenkst.</p><button class="btn primary" data-act="eg-new">+ Eigengebrauch</button></div>`}`;
+}
 function egModal(){
   const arts = sortArtikel().filter(a=>!a.aus);
   if(!arts.length){ artikelModal({}); toast("Lege zuerst einen Artikel an."); return; }
@@ -2575,11 +2632,12 @@ function viewVerkauf(){
   const sub = state.vSub || "rechnung";
   const f = firma();
   const head = `<div class="row"><h2>Verkauf ${sub==="kunden"?"":SZ()}</h2><span class="spacer"></span>
-    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["geschenke",`Geschenke${(()=>{ const n=G.list().filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
-    <button class="btn" data-act="eg-new">Eigengebrauch</button><button class="btn" data-act="firma">Firmendaten</button></div>
+    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["eigen","Eigengebrauch"],["geschenke",`Geschenke${(()=>{ const n=G.list().filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
+    <button class="btn" data-act="firma">Firmendaten</button></div>
     ${!f.name?`<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Trag zuerst deine Firmendaten ein (Name, Anschrift, Bankverbindung, Umsatzsteuer). Sie stehen auf jedem Lieferschein und jeder Rechnung.</span><button class="btn" data-act="firma">Firmendaten eintragen</button></div>`:""}`;
   if(sub==="vk") return head + viewVk();
   if(sub==="geschenke") return head + viewGeschenke();
+  if(sub==="eigen") return head + viewEigen();
   if(sub==="kunden"){
     const list = state.kunden.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
     return head + `<div class="row"><span class="spacer"></span><button class="btn primary" data-act="ku-new">+ Kunde</button></div>
@@ -2912,8 +2970,22 @@ function bizClick(act, id, t){
     case "l-edit": { const a=artikelById(id); if(a) artikelModal({...a}); return true; }
     case "l-bew": bewModal(id); return true;
     case "eg-new": egModal(); return true;
+    case "eg-del": { const e=eigenEintraege().find(x=>x.key===id); if(!e) return true;
+      const b=state.buchungen.find(x=>(e.egId&&x.egId===e.egId)||(e.vkId&&x.id===e.vkId)) || (()=>{ const was=e.pos.map(p=>`${fmtNum(p.m,2)} × ${p.a?.name||"?"}`).join(", "); const ende=was+(e.zweck?" · "+e.zweck:"");
+        return state.buchungen.find(x=>x.kategorie==="Eigenverbrauch" && !num(x.betrag) && x.datum===e.datum && !x.egId && /^Eigengebrauch[^:]*: /.test(x.text||"") && (x.text||"").replace(/^Eigengebrauch[^:]*: /,"")===ende); })();
+      openModal(`<div class="row"><h2>Eigengebrauch löschen?</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+        <p style="margin:0">${fmtDate(e.datum)} · ${esc(e.pos.map(p=>`${fmtNum(p.m,2)} × ${p.a?.name||"?"}`).join(", "))}${e.zweck?" · "+esc(e.zweck):""}</p>
+        <p class="sub" style="margin:0">Die Ware wird zurück ins Lager gebucht${b?" und der 0-€-Eintrag im Kassabuch entfernt":". Einen passenden Kassabuch-Eintrag hab ich nicht gefunden, den bitte selbst löschen"}.${e.vkId?" Beim Verkäufer bleibt die Meldung als „verbucht“ stehen.":""}</p>
+        <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Behalten</button><button class="btn danger" type="button" data-act="eg-do-del" data-id="${esc(id)}">Löschen</button></div>`,{kind:"egdel", rec:{e, b}});
+      return true; }
+    case "eg-do-del": { const {e,b}=modalCtx.rec; closeModal(false);
+      busy(async()=>{ for(const i of e.ids) await store.remove("lagerbew",i); if(b) await store.remove("buchungen",b.id); toast("Eigengebrauch gelöscht, Ware zurück im Lager"); }); return true; }
     case "eg-add": { const arts=sortArtikel().filter(a=>!a.aus); $("#eg-rows").insertAdjacentHTML("beforeend", egZeile(arts, "", egLager())); $("#eg-rows .egrow:last-child select").selectedIndex=-1; return true; }
     case "l-orte": lagerOrteModal(); return true;
+    case "lb-edit": lbModal(id); return true;
+    case "lb-ask-del": { const m=modalCtx.rec; $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Diese Buchung (${m.menge>0?"+":""}${fmtNum(num(m.menge),2)}) löschen?${modalCtx.partner?" Die Gegenbuchung der Umbuchung wird mit gelöscht.":""} Der Bestand ändert sich entsprechend.</span><div class="row"><button class="btn danger" type="button" data-act="lb-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true; }
+    case "lb-do-del": { const {rec, partner}=modalCtx; closeModal(false);
+      busy(async()=>{ await store.remove("lagerbew",rec.id); if(partner) await store.remove("lagerbew",partner.id); toast(`Buchung gelöscht. ${artikelById(rec.artikelId)?.name||""}: Bestand jetzt ${fmtNum(bestand(rec.artikelId),2)}`); }); return true; }
     case "l-um": umbuchModal(); return true;
     case "eg-weg": { const r=t.closest(".egrow"); if(document.querySelectorAll("#eg-rows .egrow").length>1) r.remove(); else { r.querySelector(".eg-menge").value=""; } return true; }
     case "l-alle": state.lAlle=!state.lAlle; render(); return true;
@@ -2990,6 +3062,17 @@ function bizSubmit(ctx, d, ev){
     busy(async()=>{ const id=await store.save("artikel",body); if(!rec.id && anfang) await store.save("lagerbew",{datum:todayISO(), artikelId:id, art:"zugang", menge:anfang, text:"Anfangsbestand"}); toast("Artikel gespeichert"); });
     return true;
   }
+  if(kind==="lagerbew"){
+    const m=num(d.menge); if(m==null || m===0){ toast("Bitte eine Menge eingeben (nicht 0). Zum Entfernen „Löschen“ nehmen."); return true; }
+    const p=ctx.partner; const lid=d.lagerId;
+    const body={...rec, datum:d.datum||rec.datum, menge:m, text:d.text||""};
+    if(lid!==undefined){ if(lid===HAUPT) delete body.lagerId; else body.lagerId=lid; }
+    if(rec.art==="zugang"||rec.art==="abgang") body.art = m>0?"zugang":"abgang";
+    closeModal(false);
+    busy(async()=>{ await store.save("lagerbew",body); if(p) await store.save("lagerbew",{...p, datum:body.datum, menge:-m, text:body.text});
+      toast(`Gespeichert. ${artikelById(rec.artikelId)?.name||""}: Bestand jetzt ${fmtNum(bestand(rec.artikelId),2)}`); });
+    return true;
+  }
   if(kind==="lagerorte"){
     const alt=state.einstellungen.find(x=>x.id==="lager")?.liste||[];
     const liste=[{id:HAUPT, name:(d["lo-haupt"]||"Hauptlager")}]; const weg=[];
@@ -3030,8 +3113,9 @@ function bizSubmit(ctx, d, ev){
     closeModal(false);
     busy(async()=>{
       if(d.lagerId) merkeLager(d.lagerId);
-      for(const x of pos) await store.save("lagerbew",{datum, artikelId:x.a.id, art:"abgang", menge:-x.m, eigen:true, ...(d.lagerId&&d.lagerId!==HAUPT?{lagerId:d.lagerId}:{}), text:"Eigengebrauch"+(d.text?": "+d.text:"")});
-      await store.save("buchungen",{art:"ausgabe", datum, betrag:0, zahlung:"bar", kategorie:"Eigenverbrauch", text:`Eigengebrauch${d.lagerId&&mehrLager()?" ("+lagerName(d.lagerId)+")":""}: ${was}${d.text?" · "+d.text:""}`, nr:nextBNr(datum), dateien:[]});
+      const egId=uid();
+      for(const x of pos) await store.save("lagerbew",{datum, artikelId:x.a.id, art:"abgang", menge:-x.m, eigen:true, egId, zweck:d.text||"", ...(d.lagerId&&d.lagerId!==HAUPT?{lagerId:d.lagerId}:{}), text:"Eigengebrauch"+(d.text?": "+d.text:"")});
+      await store.save("buchungen",{egId, art:"ausgabe", datum, betrag:0, zahlung:"bar", kategorie:"Eigenverbrauch", text:`Eigengebrauch${d.lagerId&&mehrLager()?" ("+lagerName(d.lagerId)+")":""}: ${was}${d.text?" · "+d.text:""}`, nr:nextBNr(datum), dateien:[]});
       toast(`Eigengebrauch gespeichert: ${was}. Lager und Kassabuch aktualisiert.`); });
     return true;
   }
@@ -3175,7 +3259,7 @@ const VKA = {
 async function vkEigenImport(s){
   const pos=(Array.isArray(s.positionen)?s.positionen:[]).filter(p=>num(p.menge)>0);
   const wer=s.verkaeufer?` (${s.verkaeufer})`:""; const datum=s.datum||todayISO();
-  for(const p of pos) if(artikelById(p.artikelId)) await store.save("lagerbew",{datum, artikelId:p.artikelId, art:"abgang", menge:-num(p.menge), eigen:true, vkId:s.id, ...(s.lagerId&&s.lagerId!==HAUPT?{lagerId:s.lagerId}:{}), text:"Eigengebrauch"+wer+(s.notiz?": "+s.notiz:"")});
+  for(const p of pos) if(artikelById(p.artikelId)) await store.save("lagerbew",{datum, artikelId:p.artikelId, art:"abgang", menge:-num(p.menge), eigen:true, vkId:s.id, von:s.verkaeufer||"", zweck:s.notiz||"", ...(s.lagerId&&s.lagerId!==HAUPT?{lagerId:s.lagerId}:{}), text:"Eigengebrauch"+wer+(s.notiz?": "+s.notiz:"")});
   const was=pos.map(p=>`${fmtNum(num(p.menge),2)} × ${p.text||artikelById(p.artikelId)?.name||"?"}`).join(", ");
   await store.save("buchungen",{id:s.id, art:"ausgabe", datum, betrag:0, zahlung:"bar", kategorie:"Eigenverbrauch", text:`Eigengebrauch${wer}: ${was}${s.notiz?" · "+s.notiz:""}`, nr:nextBNr(datum), dateien:[], verkaeuferId:s.verkaeuferId||""});
   VKA.upd(m=>{ (m.pending ||= {})[s.id]="verbucht"; });
@@ -3411,6 +3495,17 @@ const G = {
   async adminPut(g){ state.geschenke=state.geschenke.filter(x=>x.id!==g.id); if(g.geloescht) Sync.tomb("geschenke",g.id); else state.geschenke.push(g); await store.persist("geschenke"); Sync.schedule(); },
   fehlerText(e){ return /Unbekannte Aktion/.test(e?.message||"") ? (VK ? "Geschenk-Bestellungen sind noch nicht freigeschaltet. Bitte beim Imker melden, er muss das Google-Skript aktualisieren." : "Für Geschenk-Bestellungen muss das Google-Skript aktualisiert werden (ANLEITUNG.txt, „Skript aktualisieren“). Bis dahin sehen die Verkäufer sie nicht.") : "Geschenk-Bestellungen nicht abgeglichen: "+errText(e); }
 };
+// Artikel im Geschenk-Set: [{id, name, menge}] je Set
+const gArtText = g => (Array.isArray(g.artikel)?g.artikel:[]).filter(x=>num(x.menge)>0).map(x=>`${fmtNum(num(x.menge),2)} × ${x.name||artikelById(x.id)?.name||"?"}`).join(", ");
+const gSetKey = g => [gArtText(g), (g.konfig||"").trim().split("\n")[0]].filter(Boolean).join(" + ") + (g.verp?" ("+g.verp+")":"");
+function gaZeile(id, name, menge){ return `<div class="garow" data-id="${esc(id)}"><span class="ganame">${esc(name)}</span><button type="button" class="btn" data-act="ga-m" data-id="${esc(id)}" aria-label="weniger">−</button><input name="ga:${esc(id)}" value="${esc(fmtNum(menge,2))}" inputmode="decimal" aria-label="Menge ${esc(name)}"><button type="button" class="btn" data-act="ga-p" data-id="${esc(id)}" aria-label="mehr">+</button><button type="button" class="btn ghost" data-act="ga-x" data-id="${esc(id)}" aria-label="entfernen">✕</button></div>`; }
+function gaFeld(liste){
+  const arts=sortArtikel().filter(a=>!a.aus); const drin=new Set(liste.map(x=>x.id));
+  return `<div id="ga-rows">${liste.map(x=>gaZeile(x.id, x.name||artikelById(x.id)?.name||"?", num(x.menge)||1)).join("")}</div>
+    ${arts.length?`<select id="ga-add"><option value="">+ Artikel aus dem Sortiment hinzufügen …</option>${arts.map(a=>`<option value="${esc(a.id)}" ${drin.has(a.id)?"disabled":""}>${esc(a.name)}</option>`).join("")}</select>`:`<span class="hint">Noch keine Artikel im Lager angelegt.</span>`}
+    <span class="hint">Menge je Set. Bei Menge 3 Sets wird alles dreimal gebraucht.</span>`;
+}
+function gaLesen(){ return [...document.querySelectorAll("#ga-rows .garow")].map(r=>{ const id=r.dataset.id; const a=artikelById(id); return {id, name:a?.name||r.querySelector(".ganame").textContent, menge:num(r.querySelector("input").value)||0}; }).filter(x=>x.menge>0); }
 function gZeile(g, heute){
   const spaet = !g.erledigt && g.bis && g.bis<heute;
   const info=[g.von?"aufgenommen von "+esc(g.von):"", g.tel?esc(g.tel):"", g.erledigt?"erledigt "+fmtDate(g.erledigt)+(g.erledigtVon?" von "+esc(g.erledigtVon):""):""].filter(Boolean).join(" · ");
@@ -3418,7 +3513,7 @@ function gZeile(g, heute){
     <button class="gcheck" data-act="g-tick" data-id="${esc(g.id)}" aria-pressed="${!!g.erledigt}" aria-label="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}" title="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}">${g.erledigt?"✓":""}</button>
     <div class="gbody" data-act="g-edit" data-id="${esc(g.id)}" tabindex="0">
       <div class="gtop"><b>${fmtNum(num(g.menge)||0,2)} ×</b><span class="gname">${esc(g.name)}</span>${g.verp?`<span class="chip serie">${esc(g.verp)}</span>`:""}${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}</div>
-      <div class="gkonf">${esc(g.konfig||"")}</div>
+      ${gArtText(g)?`<div class="gkonf"><b>${esc(gArtText(g))}</b></div>`:""}${g.konfig?`<div class="gkonf">${esc(g.konfig)}</div>`:""}
       ${info?`<div class="sub">${info}</div>`:""}
     </div></div>`;
 }
@@ -3427,22 +3522,26 @@ function viewGeschenke(){
   const offen=all.filter(g=>!g.erledigt).sort((a,b)=>(a.bis||"9999").localeCompare(b.bis||"9999") || (a.erstellt||"").localeCompare(b.erstellt||""));
   const erl=all.filter(g=>g.erledigt).sort((a,b)=>(b.erledigt||"").localeCompare(a.erledigt||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
   const list = f==="offen" ? offen : f==="erledigt" ? erl : [...offen, ...erl];
-  const sum=new Map(); offen.forEach(g=>{ const k=(g.konfig||"").trim().split("\n")[0]+(g.verp?" ("+g.verp+")":""); sum.set(k,(sum.get(k)||0)+(num(g.menge)||0)); });
+  const sum=new Map(); offen.forEach(g=>{ const k=gSetKey(g); sum.set(k,(sum.get(k)||0)+(num(g.menge)||0)); });
+  const bedarf=new Map(); offen.forEach(g=>(g.artikel||[]).forEach(x=>{ const n=(num(x.menge)||0)*(num(g.menge)||0); if(n>0){ const k=x.id; const o=bedarf.get(k)||{name:x.name||artikelById(x.id)?.name||"?", n:0}; o.n+=n; bedarf.set(k,o); } }));
   return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}
   <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span><button class="btn primary" data-act="g-new">+ Geschenk</button></div>
-  ${offen.length && f!=="erledigt"?`<div class="status"><b>Herzurichten:</b> ${[...sum].map(([k,n])=>`${fmtNum(n,2)} × ${esc(k)}`).join(" · ")}</div>`:""}
+  ${offen.length && f!=="erledigt"?`<div class="status"><b>Herzurichten:</b> ${[...sum].map(([k,n])=>`${fmtNum(n,2)} ${n===1?"Set":"Sets"}: ${esc(k)}`).join(" · ")}${bedarf.size?`<br><b>Dafür brauchst du:</b> ${[...bedarf.values()].map(o=>`${fmtNum(o.n,2)} × ${esc(o.name)}`).join(" · ")}`:""}</div>`:""}
   ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">+ Geschenk</button>`:""}</div>`}
   <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} Abhaken bucht nichts ab. Den Verkauf selbst bitte wie gewohnt als Rechnung eintragen.</p>`;
 }
 function gModal(g){
   const isNew=!g.id;
-  const vorl=[...new Set(G.list().slice().sort((a,b)=>(b.geaendert||"").localeCompare(a.geaendert||"")).map(x=>(x.konfig||"").trim()).filter(Boolean))].slice(0,8)
-    .map(k=>({k, verp:G.list().filter(x=>(x.konfig||"").trim()===k).sort((a,b)=>(b.geaendert||"").localeCompare(a.geaendert||""))[0]?.verp||""}));
+  // Vorlagen: zuletzt verwendete Zusammenstellungen (Artikel + Text + Verpackung)
+  const vk=new Map(); for(const x of G.list().slice().sort((a,b)=>(b.geaendert||"").localeCompare(a.geaendert||""))){ const key=gArtText(x)+"|"+(x.konfig||"").trim(); if(key!=="|" && !vk.has(key)) vk.set(key,{k:(x.konfig||"").trim(), art:(x.artikel||[]).map(y=>({...y})), verp:x.verp||"", label:[gArtText(x),(x.konfig||"").trim().split("\n")[0]].filter(Boolean).join(" + ")}); }
+  const vorl=[...vk.values()].slice(0,8);
   openModal(`<div class="row"><h2>${isNew?"Neue Geschenk-Bestellung":"Geschenk-Bestellung"}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
     <div class="fields">
       ${F("Name",inp("name",g.name,'required placeholder="Wer hat bestellt?" autocomplete="off"'))}
       ${F("Menge",inp("menge",g.menge!=null?fmtNum(num(g.menge),2):"1",'inputmode="decimal" required'))}
-      ${F("Konfiguration",`<textarea id="f-konfig" name="konfig" rows="3" placeholder="z. B. Set klein: 1 × Blütenhonig 250 g, 1 Bienenwachskerze, Schleife gold">${esc(g.konfig||"")}</textarea>${vorl.length?`<div class="gvorl"><span class="hint">Übernehmen:</span>${vorl.map((v,i)=>`<button type="button" class="btn" data-act="g-vorl" data-id="${i}">${esc(v.k.split("\n")[0].slice(0,40))}${v.verp?" · "+esc(v.verp):""}</button>`).join("")}</div>`:""}`,"full")}
+      ${vorl.length?F("Vorlage übernehmen",`<div class="gvorl">${vorl.map((v,i)=>`<button type="button" class="btn" data-act="g-vorl" data-id="${i}">${esc(v.label.slice(0,70))}${v.verp?" · "+esc(v.verp):""}</button>`).join("")}</div>`,"full"):""}
+      ${F("Artikel im Set",gaFeld(Array.isArray(g.artikel)?g.artikel:[]),"full")}
+      ${F("Weiteres / Hinweise",`<textarea id="f-konfig" name="konfig" rows="2" placeholder="z. B. Bienenwachskerze, Schleife gold, Kärtchen „Alles Gute“">${esc(g.konfig||"")}</textarea>`,"full")}
       ${F("Verpackung",seg("verp",[["","ohne"],...G_VERP.map(v=>[v,v])],g.verp||""),"full")}
       ${F("Abholung / Lieferung bis",inp("bis",g.bis,'type="date"'))}
       ${F("Telefon",inp("tel",g.tel,'type="tel" placeholder="optional"'))}
@@ -3451,13 +3550,17 @@ function gModal(g){
     <div id="confirm-slot"></div>
     <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="g-ask-del">Löschen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"geschenk", rec:g, vorl});
 }
+function gaOpt(){ const drin=new Set([...document.querySelectorAll("#ga-rows .garow")].map(r=>r.dataset.id)); document.querySelectorAll("#ga-add option").forEach(o=>{ if(o.value) o.disabled=drin.has(o.value); }); }
+function gaSetzen(liste){ const c=$("#ga-rows"); if(!c) return; c.innerHTML=(liste||[]).map(x=>gaZeile(x.id, x.name||artikelById(x.id)?.name||"?", num(x.menge)||1)).join(""); gaOpt(); }
+function gaAdd(sel){ const id=sel.value; sel.value=""; if(!id || document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"]`)) return; const a=artikelById(id); if(!a) return; $("#ga-rows").insertAdjacentHTML("beforeend", gaZeile(id, a.name, 1)); gaOpt(); }
 function gSubmit(ctx, d){
   if(ctx.kind!=="geschenk") return false;
   if(!d.name){ toast("Bitte einen Namen eingeben."); $("#f-name").focus(); return true; }
   const menge=num(d.menge); if(menge==null || menge<=0){ toast("Bitte eine Menge eingeben."); $("#f-menge").focus(); return true; }
-  if(!d.konfig){ toast("Bitte die Zusammenstellung beschreiben."); $("#f-konfig").focus(); return true; }
+  const artikel=gaLesen();
+  if(!d.konfig && !artikel.length){ toast("Bitte Artikel auswählen oder die Zusammenstellung beschreiben."); return true; }
   const r=ctx.rec, wer=G.wer();
-  const g={...r, id:r.id||uid(), name:d.name, menge, konfig:d.konfig, verp:d.verp||"", bis:d.bis||"", tel:d.tel||"", erledigt: d.erledigt ? (r.erledigt||todayISO()) : null};
+  const g={...r, id:r.id||uid(), name:d.name, menge, artikel, konfig:d.konfig||"", verp:d.verp||"", bis:d.bis||"", tel:d.tel||"", erledigt: d.erledigt ? (r.erledigt||todayISO()) : null};
   if(!r.id){ g.erstellt=new Date().toISOString(); g.von=wer; }
   if(d.erledigt && !r.erledigt) g.erledigtVon=wer; if(!d.erledigt) delete g.erledigtVon;
   closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":"Geschenk-Bestellung angelegt"); });
@@ -3470,7 +3573,9 @@ function gClick(act, id){
     case "g-filter": state.gFilter=id; VK ? vkRender() : render(); return true;
     case "g-tick": { const g=G.list().find(x=>x.id===id); if(!g) return true; const n={...g, erledigt: g.erledigt?null:todayISO()}; if(n.erledigt) n.erledigtVon=G.wer(); else delete n.erledigtVon;
       busy(async()=>{ await G.save(n); toast(n.erledigt?`${g.name}: erledigt ✓`:`${g.name}: wieder offen`); }); return true; }
-    case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v){ t.value=v.k; const r=$(`#sheet input[name=verp][value="${v.verp}"]`); if(r) r.checked=true; t.focus(); } return true; }
+    case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v){ t.value=v.k; const r=$(`#sheet input[name=verp][value="${v.verp}"]`); if(r) r.checked=true; gaSetzen(v.art); } return true; }
+    case "ga-m": case "ga-p": { const i=document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"] input`); if(i){ const n=Math.max(0,(num(i.value)||0)+(act==="ga-p"?1:-1)); i.value=fmtNum(n,2); } return true; }
+    case "ga-x": { document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"]`)?.remove(); gaOpt(); return true; }
     case "g-ask-del": $("#confirm-slot").innerHTML=`<div class="confirm" role="alert"><span>Diese Geschenk-Bestellung löschen? Sie verschwindet auch bei allen Verkäufern. Zum Abschließen reicht das Häkchen.</span><div class="row"><button class="btn danger" type="button" data-act="g-do-del">Löschen</button><button class="btn" type="button" data-act="cancel-delete">Behalten</button></div></div>`; return true;
     case "g-do-del": { const r=modalCtx.rec; closeModal(false); busy(async()=>{ await G.save({...r, geloescht:true}); toast("Gelöscht"); }); return true; }
     case "vk-tab": VKS.tab=id; vkRender(); window.scrollTo(0,0); return true;
@@ -3592,6 +3697,10 @@ document.addEventListener("click", ev=>{
       const list=state.eintraege.filter(e=>e.typ==="behandlung" && inSZ(e.datum)).sort((a,b)=>(a.datum||"").localeCompare(b.datum||""));
       saveCsv(`bestandsbuch-${SZ()}.csv`,[["Beginn","Ende","Volk","Mittel","Menge","Einheit","Charge","Wartezeit","Anwender","Notiz"],...list.map(e=>[fmtDate(e.datum),e.ende?fmtDate(e.ende):"",volkName(e.volkId),e.mittel,e.menge,e.einheit,e.charge,e.wartezeit,e.anwender,e.notiz])]);
       break; }
+    case "csv-eigen": {
+      const list=eigenEintraege().filter(e=>inSZ(e.datum)).sort((a,b)=>(a.datum||"").localeCompare(b.datum||""));
+      const rows=[]; for(const e of list) for(const p of e.pos) rows.push([fmtDate(e.datum), e.von||"selbst", lagerName(e.lagerId), p.a?.name||"?", fmtNum(p.m,2), p.a?.einheit||"", fmtNum((num(p.a?.preis)||0)*p.m,2), e.zweck]);
+      saveCsv(`eigengebrauch-${SZ()}.csv`,[["Datum","Wer","Lager","Artikel","Menge","Einheit","Wert €","Wofür"],...rows]); break; }
     case "csv-ernte": {
       const list=state.eintraege.filter(e=>e.typ==="ernte" && inSZ(e.datum)).sort((a,b)=>(a.datum||"").localeCompare(b.datum||""));
       saveCsv(`ernte-${SZ()}.csv`,[["Datum","Volk","Stand","Sorte","kg","Wassergehalt %","Notiz"],...list.map(e=>[fmtDate(e.datum),e.pauschal?ernteWer(e)+(e.volkIds?.length?": "+e.volkIds.map(volkName).join(", "):""):volkName(e.volkId),standName(e.standId,""),e.sorte,e.kg,e.wasser,e.notiz])]);
@@ -3620,6 +3729,7 @@ document.addEventListener("change", ev=>{
   if(ev.target.id==="f-zbserie" && modalCtx?.kind==="zbbulk"){ serieZbModal(ev.target.value); }
   if(ev.target.id==="vstand"){ state.vstand=ev.target.value; render(); }
   if(ev.target.id==="f-fotos"){ const files=[...ev.target.files]; ev.target.value=""; addPhotos(files); }
+  if(ev.target.id==="ga-add"){ gaAdd(ev.target); return; }
   bizChange(ev);
 });
 document.addEventListener("input", bizInput);
@@ -3787,7 +3897,7 @@ function newEntry(vid, typ="durchsicht", volkIds){
 $("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.tab==="geschenke" && VKS.d.ich) gModal({}); else if(VKS.d.ich && !VKS.gesperrt){ docModal({typ:"rechnung"}); VKS.sync(); } return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
   else if(state.tab==="kassa" && !state.volkId) state.kSub==="ablage" ? ablageModal({}) : buchungModal({});
   else if(state.tab==="lager" && !state.volkId) bewModal();
-  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="geschenke" ? gModal({}) : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
+  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="geschenke" ? gModal({}) : state.vSub==="eigen" ? egModal() : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
   else newEntry(); });
 
 window.addEventListener("hashchange", ()=>{ if(state.loaded) nfcAufruf(); });
