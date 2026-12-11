@@ -3362,7 +3362,7 @@ const VKS = {
   save(){ try{ localStorage.setItem("stockkarte-vk-daten", JSON.stringify(this.d)); localStorage.setItem("stockkarte-vk-queue", JSON.stringify(this.queue)); }catch(e){} },
   apply(){ state.artikel = this.d.artikel||[]; state.einstellungen = [{...(this.d.firma||{}), id:"firma"}]; state.kunden=[]; state.verkaeufe=[]; },
   pill(){ const el=$("#syncpill"); if(!el) return; const n=this.queue.length+Object.keys(G.vk.pend).length;
-    const [c,t] = this.busy?["busy","Senden …"] : this.gesperrt?["bad","Gesperrt"] : n?["warn",`${n} nicht gesendet`] : this.st==="offline"?["warn","Offline"] : this.st==="fehler"?["bad","Fehler"] : this.d.ich?["ok","Gesendet ✓"]:["",""];
+    const [c,t] = this.busy?["busy","Senden …"] : this.gesperrt?["bad",this.ungueltig?"Zugang unbekannt":"Gesperrt"] : n?["warn",`${n} nicht gesendet`] : this.st==="offline"?["warn","Offline"] : this.st==="fehler"?["bad","Fehler"] : this.d.ich?["ok","Gesendet ✓"]:["",""];
     el.className="syncpill "+c; el.textContent=t||"Verbinden"; el.title=this.msg||""; },
   async sync(){
     if(this.busy) return; if(!navigator.onLine){ this.st="offline"; this.pill(); vkRender(); return; }
@@ -3373,10 +3373,10 @@ const VKS = {
       const alt=JSON.stringify(this.d.artikel||[]);
       this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], lager:r.lager||[], bestand:r.bestand||{}, lagerStand:r.lagerStand||"", stand:new Date().toISOString()}; this.save(); this.apply();
       if(modalCtx?.kind==="doc" && alt!==JSON.stringify(this.d.artikel)){ modalCtx.pos=readPos(); refreshPos(); }
-      this.st="ok"; this.msg=""; this.gesperrt=false;
+      this.st="ok"; this.msg=""; this.gesperrt=false; this.ungueltig=false;
       try{ await G.vkSync(); }catch(e){ G.fehler=G.fehlerText(e); }
     }catch(e){
-      if(e.code==="gesperrt"||e.code==="key"){ this.gesperrt=true; this.st="fehler"; this.msg=e.message; }
+      if(e.code==="gesperrt"||e.code==="key"){ this.gesperrt=true; this.ungueltig=e.code==="key"; this.st="fehler"; this.msg=e.code==="key"?"Die Imkerei kennt diesen Zugang (noch) nicht. Das ist KEINE Sperre. Bitte beim Imker melden: Er öffnet die App einmal mit Internet, prüft unter Verkauf → Verkäufer, dass du dort stehst, und schickt dir sonst den Link neu. Die App versucht es alle paar Minuten von selbst wieder.":e.message; }
       else if(!navigator.onLine || e instanceof TypeError){ this.st="offline"; this.msg="Keine Verbindung – deine Verkäufe sind gespeichert und werden automatisch gesendet."; }
       else { this.st="fehler"; this.msg="Senden fehlgeschlagen: "+errText(e); }
     }finally{ this.busy=false; this.pill(); if(!modalCtx) vkRender(); }
