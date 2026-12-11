@@ -2447,15 +2447,15 @@ function artikelModal(a){
   {kind:"artikel", rec:a});
 }
 // Eigengebrauch: Lager-Abgang je Artikel + Kassabuch-Eintrag mit 0 €
-function egZeile(arts, sel){ return `<div class="egrow"><select class="eg-art">${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===sel?"selected":""}>${esc(a.name)} (${fmtNum(bestand(a.id),2)} ${esc(a.einheit||"")})</option>`).join("")}</select><input class="eg-menge" type="number" min="0" step="any" inputmode="decimal" placeholder="Menge"><button type="button" class="btn ghost" data-act="eg-weg" aria-label="Zeile entfernen">✕</button></div>`; }
+function egZeile(arts, sel){ return `<div class="egrow"><select class="eg-art">${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===sel?"selected":""}>${esc(a.name)}${VK?"":` (${fmtNum(bestand(a.id),2)} ${esc(a.einheit||"")})`}</option>`).join("")}</select><input class="eg-menge" type="number" min="0" step="any" inputmode="decimal" placeholder="Menge"><button type="button" class="btn ghost" data-act="eg-weg" aria-label="Zeile entfernen">✕</button></div>`; }
 function egModal(){
   const arts = sortArtikel().filter(a=>!a.aus);
   if(!arts.length){ artikelModal({}); toast("Lege zuerst einen Artikel an."); return; }
   openModal(`<div class="row"><h2>Eigengebrauch</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
-    <p class="sub" style="margin:0">Für Ware, die du selbst verwendest oder verschenkst. Der Lagerstand wird verringert, und im Kassabuch steht ein Eintrag mit 0 €.</p>
+    <p class="sub" style="margin:0">${VK?"Für Ware, die du für die Imkerei selbst verwendest, verkostest oder die kaputt gegangen ist. Der Imker bekommt die Meldung, das Lager wird verringert und im Kassabuch steht ein Eintrag mit 0 €.":"Für Ware, die du selbst verwendest oder verschenkst. Der Lagerstand wird verringert, und im Kassabuch steht ein Eintrag mit 0 €."}</p>
     <div class="fields">
       ${F("Datum",`<input type="date" name="datum" value="${todayISO()}">`)}
-      ${F("Wofür",inp("text","",'placeholder="z. B. Eigenbedarf Küche, Geschenk Familie"'))}
+      ${F("Wofür",inp("text","",'placeholder="${VK?"z. B. Kostprobe Markt, Glas zerbrochen":"z. B. Eigenbedarf Küche, Geschenk Familie"}"'))}
       ${F("Artikel und Menge",`<div id="eg-rows">${egZeile(arts, arts[0].id)}</div><button type="button" class="btn ghost" data-act="eg-add" style="justify-self:start">+ weiterer Artikel</button>`,"full")}
     </div>
     <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,
@@ -2918,6 +2918,11 @@ function bizSubmit(ctx, d, ev){
     const pos=[...document.querySelectorAll("#eg-rows .egrow")].map(r=>({a:artikelById(r.querySelector(".eg-art").value), m:num(r.querySelector(".eg-menge").value)})).filter(x=>x.a && x.m>0);
     if(!pos.length){ toast("Bitte mindestens einen Artikel mit Menge eingeben."); $("#eg-rows .eg-menge")?.focus(); return true; }
     const datum=d.datum||todayISO(); const was=pos.map(x=>`${fmtNum(x.m,2)} × ${x.a.name}`).join(", ");
+    if(VK){
+      const sale={id:uid(), typ:"eigen", nr:"", datum, kunde:{name:d.text||"", adr:[]}, positionen:pos.map(x=>({artikelId:x.a.id, text:x.a.name, menge:x.m, einheit:x.a.einheit||""})), notiz:d.text||"", zahlung:"", betrag:0, erstellt:new Date().toISOString()};
+      VKS.queue.push(sale); VKS.save(); closeModal(false); vkRender(); VKS.pill();
+      toast(`Eigengebrauch gemeldet: ${was}`); VKS.sync(); return true;
+    }
     closeModal(false);
     busy(async()=>{
       for(const x of pos) await store.save("lagerbew",{datum, artikelId:x.a.id, art:"abgang", menge:-x.m, eigen:true, text:"Eigengebrauch"+(d.text?": "+d.text:"")});
@@ -3045,7 +3050,9 @@ const VKA = {
       if(pend.length){ await gas(c.url, {admin:c.admin, action:"status", updates:pend.map(([id,status])=>({id,status}))});
         this.upd(m=>{ m.pushed ||= {}; for(const [id,s] of pend){ m.pushed[id]=s; if(m.pending?.[id]===s) delete m.pending[id]; } }); }
       const r = await gas(c.url, {admin:c.admin, action:"pull", since:this.meta().since||""});
-      for(const s of r.verkaeufe||[]){ if(!s.id || s.status==="gelöscht" || docById(s.id) || Sync.tombs?.verkaeufe?.[s.id]) continue; await vkImport(s); neu++; }
+      for(const s of r.verkaeufe||[]){ if(!s.id || s.status==="gelöscht") continue;
+        if(s.typ==="eigen"){ if(state.buchungen.some(b=>b.id===s.id) || Sync.tombs?.buchungen?.[s.id]) continue; await vkEigenImport(s); neu++; this.again=true; continue; }
+        if(docById(s.id) || Sync.tombs?.verkaeufe?.[s.id]) continue; await vkImport(s); neu++; }
       this.upd(m=>{ m.since=r.jetzt; m.last=new Date().toISOString(); });
       this.msg="";
       try{ if(await this.gSync(c) && state.tab==="verkauf" && !modalCtx) render(); G.fehler=""; }catch(e){ G.fehler=G.fehlerText(e); }
@@ -3054,6 +3061,15 @@ const VKA = {
     finally{ this.busy=false; if(state.tab==="verkauf" && (state.vSub==="vk"||state.vSub==="geschenke") && !modalCtx) render(); if(this.again){ this.again=false; setTimeout(()=>this.run(),500); } }
   }
 };
+// Eigengebrauch eines Verkäufers: Lager-Abgang + 0-€-Buchung (Buchung trägt die id der Meldung, damit nichts doppelt kommt)
+async function vkEigenImport(s){
+  const pos=(Array.isArray(s.positionen)?s.positionen:[]).filter(p=>num(p.menge)>0);
+  const wer=s.verkaeufer?` (${s.verkaeufer})`:""; const datum=s.datum||todayISO();
+  for(const p of pos) if(artikelById(p.artikelId)) await store.save("lagerbew",{datum, artikelId:p.artikelId, art:"abgang", menge:-num(p.menge), eigen:true, vkId:s.id, text:"Eigengebrauch"+wer+(s.notiz?": "+s.notiz:"")});
+  const was=pos.map(p=>`${fmtNum(num(p.menge),2)} × ${p.text||artikelById(p.artikelId)?.name||"?"}`).join(", ");
+  await store.save("buchungen",{id:s.id, art:"ausgabe", datum, betrag:0, zahlung:"bar", kategorie:"Eigenverbrauch", text:`Eigengebrauch${wer}: ${was}${s.notiz?" · "+s.notiz:""}`, nr:nextBNr(datum), dateien:[], verkaeuferId:s.verkaeuferId||""});
+  VKA.upd(m=>{ (m.pending ||= {})[s.id]="verbucht"; });
+}
 async function vkImport(s){
   const R = s.typ!=="lieferschein";
   const doc = {id:s.id, typ:R?"rechnung":"lieferschein", nr:s.nr||"", datum:s.datum||todayISO(), kundeId:"", kunde:s.kunde||{name:"",adr:[]},
@@ -3157,13 +3173,13 @@ function vkRender(){
   if(!VKS.d.ich){ v.innerHTML = h + `<div class="empty"><p>${VKS.gesperrt?"Ohne gültigen Zugang kannst du keine Verkäufe eintragen.":VKS.busy||!VKS.msg?"Verbinde mit der Imkerei …":"Noch keine Verbindung. Sobald das Handy Netz hat, geht's los."}</p><div class="row"><button class="btn" data-act="vk-sync">Erneut versuchen</button><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div></div>`; return; }
   const list=vkListe(); const jahr=list.filter(x=>String(x.datum).startsWith(year) && x.status!=="storniert" && x.typ==="rechnung");
   const gOffen=G.list().filter(g=>!g.erledigt).length; const gt=VKS.tab==="geschenke";
-  h += `<div class="row"><div><h2 style="margin:0">Verkauf für ${esc(f.name||"die Imkerei")}</h2><div class="sub">angemeldet als ${esc(VKS.d.ich.name)} · Kürzel ${esc(VKS.d.ich.kz)}</div></div><span class="spacer"></span>${gt?"":`<button class="btn primary" data-act="vk-neu" ${VKS.gesperrt?"disabled":""}>+ Verkauf</button>`}</div>
+  h += `<div class="row"><div><h2 style="margin:0">Verkauf für ${esc(f.name||"die Imkerei")}</h2><div class="sub">angemeldet als ${esc(VKS.d.ich.name)} · Kürzel ${esc(VKS.d.ich.kz)}</div></div><span class="spacer"></span>${gt?"":`<button class="btn" data-act="eg-new" ${VKS.gesperrt?"disabled":""}>Eigengebrauch</button><button class="btn primary" data-act="vk-neu" ${VKS.gesperrt?"disabled":""}>+ Verkauf</button>`}</div>
   <div class="filters"><button data-act="vk-tab" data-id="verkauf" aria-pressed="${!gt}">Meine Verkäufe</button><button data-act="vk-tab" data-id="geschenke" aria-pressed="${gt}">Geschenk-Bestellungen${gOffen?` (${gOffen})`:""}</button></div>`;
   if(gt){ v.innerHTML = h + viewGeschenke() + `<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`; return; }
   h += `
   <div class="season"><span><b>${jahr.length}</b>Rechnungen ${year}</span><span><b>${eur(jahr.reduce((a,x)=>a+(num(x.betrag)??docSumme(x).brutto),0))}</b>verkauft</span>${VKS.queue.length?`<span><b style="color:var(--warn)">${VKS.queue.length}</b>noch nicht gesendet</span>`:""}</div>
   ${list.length?`<div class="tablebox"><table class="zb" style="min-width:0"><thead><tr><th>Nr</th><th>Datum</th><th>Kunde</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>
-  ${list.map(x=>{ const c={wartet:"warn",offen:"warn",bezahlt:"ok",verrechnet:"ok",storniert:"mut"}[x.status]||"mut"; return `<tr data-act="vk-view" data-id="${esc(x.id)}" tabindex="0"><td class="num">${esc(x.nr)}<div class="sub">${x.typ==="lieferschein"?"Lieferschein":"Rechnung"}</div></td><td>${fmtDate(x.datum)}</td><td>${esc(x.kunde?.name||"Barverkauf")}</td><td class="num">${eur(docSumme(x).brutto)}</td><td><span class="chip ${c}">${x.status==="wartet"?"wird gesendet":esc(x.status)}</span></td></tr>`; }).join("")}
+  ${list.map(x=>{ const c={wartet:"warn",offen:"warn",bezahlt:"ok",verrechnet:"ok",verbucht:"ok",storniert:"mut"}[x.status]||"mut"; const eg=x.typ==="eigen"; return `<tr data-act="vk-view" data-id="${esc(x.id)}" tabindex="0"><td class="num">${esc(x.nr||"–")}<div class="sub">${eg?"Eigengebrauch":x.typ==="lieferschein"?"Lieferschein":"Rechnung"}</div></td><td>${fmtDate(x.datum)}</td><td>${esc(eg?(x.positionen||[]).map(p=>fmtNum(p.menge,2)+" × "+(p.text||"")).join(", ")+(x.notiz?" · "+x.notiz:""):x.kunde?.name||"Barverkauf")}</td><td class="num">${eur(docSumme(x).brutto)}</td><td><span class="chip ${c}">${x.status==="wartet"?"wird gesendet":eg&&x.status==="offen"?"gemeldet":esc(x.status)}</span></td></tr>`; }).join("")}
   </tbody></table></div>`:`<div class="empty"><p>Noch keine Verkäufe. Tippe auf „+ Verkauf“, wähle die Artikel, und gib dem Kunden auf Wunsch die Rechnung als PDF.</p></div>`}
   <div class="row"><span class="sub">Du siehst nur deine eigenen Verkäufe. Fehler? Bitte beim Imker melden, er kann stornieren.</span><span class="spacer"></span><button class="btn ghost" data-act="vk-exit">Verkäufermodus beenden</button></div>`;
   v.innerHTML=h;
@@ -3176,11 +3192,11 @@ function vkNextNr(typ, datum){
 const vkBelegDoc = x => ({...x, kundeId:"", bezahlt: x.typ==="rechnung" && (x.zahlung==="bar") ? x.datum : null});
 function vkViewModal(x){
   const s=docSumme(x);
-  openModal(`<div class="row"><h2>${x.typ==="lieferschein"?"Lieferschein":"Rechnung"} ${esc(x.nr)}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
-    <div class="sub">${fmtDate(x.datum)} · ${esc(x.kunde?.name||"Barverkauf")} · ${x.typ==="rechnung"?(x.zahlung==="bar"?"bar bezahlt":"Überweisung"):""} · Status: ${esc(x.status==="wartet"?"wird gesendet":x.status)}</div>
+  openModal(`<div class="row"><h2>${x.typ==="eigen"?"Eigengebrauch":x.typ==="lieferschein"?"Lieferschein":"Rechnung"} ${esc(x.nr||"")}</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <div class="sub">${fmtDate(x.datum)} · ${esc(x.typ==="eigen"?(x.notiz||"ohne Zweck"):x.kunde?.name||"Barverkauf")} · ${x.typ==="rechnung"?(x.zahlung==="bar"?"bar bezahlt":"Überweisung"):""} · Status: ${esc(x.status==="wartet"?"wird gesendet":x.status)}</div>
     <div class="evlog">${(x.positionen||[]).map(p=>`<div><span>${fmtNum(p.menge,3)} ${esc(p.einheit||"")}</span><span>${esc(p.text||"")}</span><span class="spacer"></span><span style="font-family:var(--f-mono)">${p.preis!=null?eur(r2((num(p.menge)||0)*(num(p.preis)||0))):""}</span></div>`).join("")}</div>
     <div class="row"><strong>Summe ${eur(s.brutto)}</strong></div>
-    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Schließen</button><button class="btn primary" type="button" data-act="vk-pdf" data-id="${esc(x.id)}">PDF</button></div>`,{kind:"vkview", rec:x});
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Schließen</button>${x.typ==="eigen"?"":`<button class="btn primary" type="button" data-act="vk-pdf" data-id="${esc(x.id)}">PDF</button>`}</div>`,{kind:"vkview", rec:x});
 }
 function vkSubmit(ctx, d, ev){
   const typ = d.vktyp==="lieferschein" ? "lieferschein" : "rechnung";
