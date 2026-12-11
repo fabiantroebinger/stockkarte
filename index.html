@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#c98a00">
 <meta name="description" content="Stockkarten, Varroa, Bestandsbuch, Königinnenzucht – läuft offline im Browser.">
 <link rel="icon" href="icon-192.png" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Stockkarte">
-<title>Stockkarte</title>
+<meta name="apple-mobile-web-app-title" content="Imkerei Tröbinger">
+<title>Imkerei Tröbinger</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -48,6 +48,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .top .wrap{padding-block:14px 0;display:flex;flex-direction:column;gap:12px}
 .brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
 .brand h1{font-family:var(--f-display);font-weight:700;font-size:1.7rem;margin:0;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+.applogo{width:66px;height:auto;flex:none}
+@media (max-width:480px){.brand h1{font-size:1.4rem}.applogo{width:56px}}
 .hexlogo{width:28px;height:32px;background:var(--accent);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .season{display:flex;gap:18px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
 .season b{font-family:var(--f-mono);font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;font-size:1rem;margin-right:4px}
@@ -318,7 +320,7 @@ table.zb td a{color:var(--ink)}
 <header class="top">
   <div class="wrap">
     <div class="brand">
-      <h1><span class="hexlogo" aria-hidden="true"></span>Stockkarte</h1>
+      <h1><img class="applogo" src="logo.png" alt="" width="46" height="40">Imkerei Tröbinger</h1>
       <div class="row" style="gap:14px"><div class="season" id="season"></div><label class="saisonsel">Saison <select id="saison" aria-label="Saison wählen"></select></label><button type="button" class="syncpill" id="syncpill" data-act="od-open">Abgleich</button></div>
     </div>
     <nav class="tabs" role="tablist">
@@ -3348,7 +3350,7 @@ const vkNeuKey = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), b=
 async function vkSaveCfg(c){ await store.save("einstellungen", {...c, id:"vk"}); VKA.start(); VKA.run(); }
 function vkShare(v){
   const link=vkLink(v);
-  if(navigator.share && matchMedia("(pointer:coarse)").matches){ navigator.share({title:"Stockkarte – Verkauf", text:`Hallo ${v.name}, hier ist dein Zugang zum Honigverkauf. Link in Safari bzw. Chrome öffnen und dann zum Home-Bildschirm hinzufügen:`, url:link}).catch(()=>{}); return; }
+  if(navigator.share && matchMedia("(pointer:coarse)").matches){ navigator.share({title:"Imkerei Tröbinger – Verkauf", text:`Hallo ${v.name}, hier ist dein Zugang zum Honigverkauf. Link in Safari bzw. Chrome öffnen und dann zum Home-Bildschirm hinzufügen:`, url:link}).catch(()=>{}); return; }
   if(!navigator.clipboard){ toast("Kopieren nicht möglich – Link im Verkäufer-Fenster lang drücken."); return; }
   navigator.clipboard.writeText(link).then(()=>toast(`Link für ${v.name} kopiert – per Mail oder Messenger schicken.`), ()=>toast("Kopieren nicht möglich."));
 }

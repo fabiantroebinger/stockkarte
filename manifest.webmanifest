@@ -1,15 +1,25 @@
 {
-  "name": "Stockkarte",
-  "short_name": "Stockkarte",
-  "description": "Stockkarten, Varroa, Bestandsbuch und Königinnenzucht – läuft offline im Browser.",
+  "name": "Imkerei Tröbinger",
+  "short_name": "Imkerei Tröbinger",
+  "description": "Stockkarte der Imkerei Tröbinger: Völker, Varroa, Ernte, Lager, Verkauf und Kassabuch.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#17140f",
+  "background_color": "#1a3a0c",
   "theme_color": "#c98a00",
   "icons": [
-    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
