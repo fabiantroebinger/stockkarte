@@ -321,3 +321,36 @@ Abstammung, Begattung, Vaterseite usw. der Königin.
   • Setzt du die Königin auf „im Volk“, „abgegeben“ oder „verloren“, wird
     die Einheit frei (befüllt, bereit für die nächste Zelle).
   • Im Zuchtbuch steht unter „Verbleib“, in welcher Einheit sie sitzt.
+
+
+ZUCHTBUCH: MEHRERE KÖNIGINNEN AUF EINMAL
+----------------------------------------
+Oben im Zuchtbuch nach Serie filtern, z. B. „Serie 1“. Dann links die
+Königinnen anhaken, oder mit dem Kästchen im Tabellenkopf alle auf einmal.
+Unten erscheint eine Leiste:
+  • „In Begattungskästchen“: Freie (leere oder befüllte) Kästchen werden
+    angeboten und sind schon angehakt, so viele wie nötig. Fehlen welche
+    oder gibt es noch keine, werden sie neu angelegt (Typ, Standort,
+    Präfix und erste Nummer wählbar). Jede Königin wird mit ihrem Kästchen
+    verknüpft, Status, Schlupf, Eilage und Serie werden übernommen.
+    Nur unbegattete oder begattete Königinnen, die noch in keinem Kästchen
+    sitzen, werden zugesetzt.
+  • „Löschen“: löscht alle ausgewählten Einträge aus dem Zuchtbuch. Ihre
+    Kästchen werden frei. Ist eine ganze Serie ausgewählt, kannst du die
+    Serie unter „Zucht“ gleich mit löschen.
+
+
+HERRICHTEN (nur für dich)
+-------------------------
+„Verkauf“ → „Herrichten“: Für alle OFFENEN Geschenke und Bestellungen steht
+je Produkt, wie viel insgesamt gebraucht wird, getrennt nach Geschenken und
+Bestellungen. Bei Geschenken zählen auch die Verpackungen (z. B. 5 × Tasche).
+  • Pro Produkt: für wen (mit Menge), frühestes „bis“-Datum und Lagerstand,
+    mit Hinweis, wenn das Lager nicht reicht.
+  • Jedes Produkt einzeln abhaken, wenn es hergerichtet ist. Kommt später
+    ein Auftrag mit diesem Produkt dazu, geht der Haken wieder auf und es
+    steht dabei, wie viel schon fertig ist und wie viel dazugekommen ist.
+  • Erledigte Geschenke/Bestellungen fallen automatisch heraus.
+  • Geschenke, bei denen nur ein Text statt Artikeln eingetragen ist,
+    stehen darunter extra, weil sie sich nicht zusammenzählen lassen.
+  • Die Verkäufer sehen diesen Reiter nicht.

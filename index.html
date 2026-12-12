@@ -274,6 +274,16 @@ table.zb td.nr{font-family:var(--f-mono);font-weight:500;white-space:nowrap}
 .ebar .btn{background:transparent;color:var(--bg);border-color:#fff4;padding:6px 10px;font-size:.84rem}
 .ebar .btn:hover{border-color:var(--bg)}
 table.zb .zbck{width:34px;padding-right:0}
+.hrlist{display:flex;flex-direction:column;gap:2px}
+.hritem{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.hritem:last-child{border-bottom:0}
+.hritem input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--ok)}
+.hritem .hrn{font-family:var(--f-mono);font-weight:700;min-width:4.2em;text-align:right;flex:none}
+.hritem .hrb{flex:1;min-width:0}
+.hritem .hrb b{overflow-wrap:anywhere}
+.hritem .chip{white-space:nowrap;display:inline-block;margin:2px 0 0}
+.hritem small{display:block;color:var(--muted);font-size:.78rem;margin-top:2px}
+.hritem.done .hrn,.hritem.done b{text-decoration:line-through;color:var(--muted)}
 label.zbck{display:flex;align-items:center;justify-content:center;min-width:30px;min-height:30px;cursor:pointer;margin:-6px 0}
 label.zbck input{width:18px;height:18px}
 table.zb tr.sel td{background:color-mix(in srgb, var(--accent) 12%, transparent)}
@@ -612,7 +622,7 @@ function render(){
   if(VK){ vkRender(); return; }
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(state.volkId ? b.dataset.tab==="voelker" : b.dataset.tab===state.tab)));
   renderSeason();
-  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer",geschenke:"+ Geschenk",bestellungen:"+ Bestellung",eigen:"+ Eigengebrauch"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
+  $("#fab").textContent = state.volkId ? "+ Eintrag" : state.tab==="zucht" ? "+ Serie" : state.tab==="zuchtbuch" ? "+ Königin" : state.tab==="begattung" ? "+ Einheiten" : state.tab==="kassa" ? (state.kSub==="ablage"?"+ Dokument":"+ Buchung") : state.tab==="lager" ? "± Lager" : state.tab==="verkauf" ? ({lieferschein:"+ Lieferschein",kunden:"+ Kunde",vk:"+ Verkäufer",geschenke:"+ Geschenk",bestellungen:"+ Bestellung",herrichten:"+ Geschenk",eigen:"+ Eigengebrauch"})[state.vSub]||"+ Rechnung" : "+ Eintrag";
   const v = $("#view");
   if(!state.loaded){ v.innerHTML = `<div class="status">Stockkarten werden geladen …</div>`; return; }
   let html = state.note ? `<div class="status ${state.mode!=="db"?"warn":""}">${esc(state.note)}</div>` : "";
@@ -2766,12 +2776,13 @@ function viewVerkauf(){
   const sub = state.vSub || "rechnung";
   const f = firma();
   const head = `<div class="row"><h2>Verkauf ${sub==="kunden"?"":SZ()}</h2><span class="spacer"></span>
-    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["bestellungen",`Bestellungen${(()=>{ const n=gListe(true).filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["eigen","Eigengebrauch"],["geschenke",`Geschenke${(()=>{ const n=gListe(false).filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
+    <div class="filters">${[["rechnung","Rechnungen"],["lieferschein","Lieferscheine"],["bestellungen",`Bestellungen${(()=>{ const n=gListe(true).filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["eigen","Eigengebrauch"],["geschenke",`Geschenke${(()=>{ const n=gListe(false).filter(g=>!g.erledigt).length; return n?` (${n})`:""; })()}`],["herrichten",`Herrichten${(()=>{ const n=hrOffen(); return n?` (${n})`:""; })()}`],["kunden","Kunden"],["vk","Verkäufer"]].map(([k,l])=>`<button data-act="v-sub" data-id="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>
     <button class="btn" data-act="firma">Firmendaten</button></div>
     ${!f.name?`<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Trag zuerst deine Firmendaten ein (Name, Anschrift, Bankverbindung, Umsatzsteuer). Sie stehen auf jedem Lieferschein und jeder Rechnung.</span><button class="btn" data-act="firma">Firmendaten eintragen</button></div>`:""}`;
   if(sub==="vk") return head + viewVk();
   if(sub==="geschenke" || sub==="bestellungen") return head + viewGeschenke();
   if(sub==="eigen") return head + viewEigen();
+  if(sub==="herrichten") return head + viewHerrichten();
   if(sub==="kunden"){
     const list = state.kunden.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
     return head + `<div class="row"><span class="spacer"></span><button class="btn primary" data-act="ku-new">+ Kunde</button></div>
@@ -3620,6 +3631,50 @@ function vkSubmitAdmin(ctx, d){
 const G_VERP = ["Holzscheibe","Tasche","Korb","Klarsicht"];
 // Bestellungen laufen über dieselbe gemeinsame Liste wie Geschenke (typ:"bestellung"), ohne Verpackung und Set-Menge
 const gBest = () => VK ? VKS.tab==="bestellungen" : state.vSub==="bestellungen";
+// ---------- Herrichten: was für offene Geschenke und Bestellungen gebraucht wird (nur Imker) ----------
+const hrCfg = () => state.einstellungen.find(x=>x.id==="herrichten") || {};
+function hrBedarf(b){
+  const m=new Map(), frei=[];
+  const add=(key,name,n,g,art)=>{ const o=m.get(key)||{key,name,n:0,wer:[],art,bis:""}; o.n+=n; o.wer.push([g.name||"?",n,g.id]); if(g.bis && (!o.bis || g.bis<o.bis)) o.bis=g.bis; m.set(key,o); };
+  for(const g of gListe(b).filter(g=>!g.erledigt)){
+    const sets = b ? 1 : (num(g.menge)||1); let hat=false;
+    for(const x of (Array.isArray(g.artikel)?g.artikel:[])){ const n=(num(x.menge)||0)*sets; if(n>0){ add("a:"+x.id, x.name||artikelById(x.id)?.name||"?", n, g, "artikel"); hat=true; } }
+    if(!b && g.verp) add("v:"+g.verp, g.verp, sets, g, "verp");
+    if(!hat && (g.konfig||"").trim()) frei.push(g);
+  }
+  const rang=new Map(sortArtikel().map((a,i)=>["a:"+a.id,i]));
+  const list=[...m.values()].sort((x,y)=>(x.art==="verp")-(y.art==="verp") || (rang.get(x.key)??999)-(rang.get(y.key)??999) || x.name.localeCompare(y.name,"de"));
+  return {list, frei};
+}
+// gespeichert je Produkt und je Geschenk/Bestellung: {key:{gid:menge}} – so zählt ein Haken nur für die Aufträge, für die er gesetzt wurde
+const hrHat = (b, o) => { const v=(hrCfg()[b?"b":"g"]||{})[o.key]; if(!v || typeof v!=="object") return 0; return o.wer.reduce((a,[,n,gid])=>a+Math.min(n, num(v[gid])||0),0); };
+const hrFertig = (b, o) => hrHat(b,o) >= o.n - 1e-9;
+function hrOffen(){ if(VK) return 0; let n=0; for(const b of [false,true]) for(const o of hrBedarf(b).list) if(!hrFertig(b,o)) n++; return n; }
+async function hrToggle(b, key){
+  const k=b?"b":"g"; const c=hrCfg(); const akt=hrBedarf(b).list; const o=akt.find(x=>x.key===key); if(!o) return;
+  const map={}; for(const x of akt){ const v=(c[k]||{})[x.key]; if(v && typeof v==="object"){ const per={}; for(const [,,gid] of x.wer) if(num(v[gid])) per[gid]=num(v[gid]); if(Object.keys(per).length) map[x.key]=per; } }   // erledigte Aufträge fallen weg
+  if(hrFertig(b,o)) delete map[key]; else { const per={}; for(const [,n,gid] of o.wer) per[gid]=(per[gid]||0)+n; map[key]=per; }
+  await store.save("einstellungen", {...c, id:"herrichten", [k]:map});
+}
+function hrBlock(b){
+  const {list, frei}=hrBedarf(b); const k=b?"b":"g"; const c=(hrCfg()[k]||{}); const heute=todayISO();
+  const fertig=list.filter(o=>hrFertig(b,o)).length;
+  const andere=hrBedarf(!b).list; const ges=key=>list.concat(andere).filter(x=>x.key===key).reduce((a,x)=>a+x.n,0);
+  const titel=b?"Bestellungen":"Geschenke";
+  if(!list.length && !frei.length) return `<section class="panel"><h3 style="margin:0">${titel}</h3><p class="sub" style="margin:0">Keine offenen ${titel}.</p></section>`;
+  return `<section class="panel"><div class="row"><h3 style="margin:0">${titel}</h3><span class="sub">${gListe(b).filter(g=>!g.erledigt).length} offen</span><span class="spacer"></span>${list.length?`<span class="chip ${fertig===list.length?"ok":"mut"}">${fertig} von ${list.length} hergerichtet</span>`:""}</div>
+    ${list.length?`<div class="hrlist">${list.map(o=>{ const ok=hrFertig(b,o), teil=hrHat(b,o); const lb=o.art==="artikel"?bestand(o.key.slice(2)):null;
+      return `<label class="hritem${ok?" done":""}"><input type="checkbox" name="hr" value="${esc(k+"|"+o.key)}" ${ok?"checked":""}>
+        <span class="hrn">${fmtNum(o.n,2)} ×</span>
+        <span class="hrb"><b>${esc(o.name)}</b>${o.art==="verp"?` <span class="chip serie">Verpackung</span>`:""}${o.bis?` <span class="chip ${o.bis<heute?"bad":"warn"}">bis ${fmtDate(o.bis).slice(0,6)}</span>`:""}
+          <small>${o.wer.map(([w,n])=>`${esc(w)}${b||o.wer.length>1||n!==1?" "+fmtNum(n,2):""}`).join(" · ")}${lb!=null?` · Lager ${fmtNum(lb,2)}${lb<o.n?" (zu wenig)":lb<ges(o.key)?` (zu wenig für Geschenke und Bestellungen zusammen: ${fmtNum(ges(o.key),2)})`:""}`:""}${!ok&&teil>0?` · ${fmtNum(teil,2)} schon hergerichtet, ${fmtNum(o.n-teil,2)} dazugekommen`:""}</small></span></label>`; }).join("")}</div>`:""}
+    ${frei.length?`<div class="sub" style="margin-top:4px"><b>Ohne Artikelauswahl</b> (nur als Text eingetragen, daher nicht mitgezählt):<br>${frei.map(g=>`${esc(g.name)}${b?"":" ("+fmtNum(num(g.menge)||1,2)+" ×)"}: ${esc((g.konfig||"").trim().split("\n").join(", "))}`).join("<br>")}</div>`:""}
+  </section>`;
+}
+function viewHerrichten(){
+  return `<p class="sub" style="margin:0">Was du für alle <b>offenen</b> Geschenke und Bestellungen herrichten musst, je Produkt zusammengezählt. Hake ab, was schon fertig ist. Kommt später mehr dazu, wird der Haken wieder frei. Diese Liste siehst nur du, nicht die Verkäufer.</p>
+  ${hrBlock(false)}${hrBlock(true)}`;
+}
 const gListe = b => G.list().filter(g=>(g.typ==="bestellung")===b);
 const G = {
   vk:{since:"", list:[], pend:{}}, fehler:"",
@@ -3960,6 +4015,7 @@ document.addEventListener("change", ev=>{
   if(ev.target.name==="zbsel"){ ev.target.checked?state.zbsel.add(ev.target.value):state.zbsel.delete(ev.target.value); render(); }
   if(ev.target.id==="zball"){ for(const id of state.zbSicht) ev.target.checked?state.zbsel.add(id):state.zbsel.delete(id); render(); }
   if(ev.target.name==="zbu") zbuInfo();
+  if(ev.target.name==="hr"){ const [k,key]=ev.target.value.split(/\|(.*)/s); busy(async()=>{ await hrToggle(k==="b", key); }); }
   if(ev.target.id==="f-zbserie" && modalCtx?.kind==="zbbulk"){ serieZbModal(ev.target.value); }
   if(ev.target.id==="vstand"){ state.vstand=ev.target.value; render(); }
   if(ev.target.id==="f-fotos"){ const files=[...ev.target.files]; ev.target.value=""; addPhotos(files); }
@@ -4167,7 +4223,7 @@ function newEntry(vid, typ="durchsicht", volkIds){
 $("#fab").addEventListener("click",()=>{ if(VK){ if(VKS.tab==="geschenke" && VKS.d.ich) gModal({}); else if(VKS.tab==="bestellungen" && VKS.d.ich) gModal({typ:"bestellung"}); else if(VKS.d.ich && !VKS.gesperrt){ docModal({typ:"rechnung"}); VKS.sync(); } return; } if(state.tab==="zucht" && !state.volkId) serieModal({}); else if(state.tab==="zuchtbuch" && !state.volkId) queenModal({}); else if(state.tab==="begattung" && !state.volkId) eBulkModal();
   else if(state.tab==="kassa" && !state.volkId) state.kSub==="ablage" ? ablageModal({}) : buchungModal({});
   else if(state.tab==="lager" && !state.volkId) bewModal();
-  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : state.vSub==="geschenke" ? gModal({}) : state.vSub==="bestellungen" ? gModal({typ:"bestellung"}) : state.vSub==="eigen" ? egModal() : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
+  else if(state.tab==="verkauf" && !state.volkId) state.vSub==="kunden" ? kundeModal({}) : (state.vSub==="geschenke"||state.vSub==="herrichten") ? gModal({}) : state.vSub==="bestellungen" ? gModal({typ:"bestellung"}) : state.vSub==="eigen" ? egModal() : state.vSub==="vk" ? vkSellerModal({}) : docModal({typ:state.vSub||"rechnung"});
   else newEntry(); });
 
 window.addEventListener("hashchange", ()=>{ if(state.loaded) nfcAufruf(); });
