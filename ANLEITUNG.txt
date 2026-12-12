@@ -354,3 +354,53 @@ Bestellungen. Bei Geschenken zählen auch die Verpackungen (z. B. 5 × Tasche).
   • Geschenke, bei denen nur ein Text statt Artikeln eingetragen ist,
     stehen darunter extra, weil sie sich nicht zusammenzählen lassen.
   • Die Verkäufer sehen diesen Reiter nicht.
+
+
+BENACHRICHTIGUNG (PUSH ODER E-MAIL)
+----------------------------------
+Sobald ein Verkäufer etwas verkauft (Rechnung, Lieferschein, Eigengebrauch),
+eine Bestellung aufgibt oder abrechnet oder ein Geschenk einträgt oder
+abrechnet, meldet sich dein Google-Skript, auch wenn die Stockkarte gerade
+zu ist. Deine eigenen Einträge lösen nichts aus.
+  • Push-Nachricht über die kostenlose App „ntfy“: nur der Verkäufer und
+    was passiert ist, z. B. „Anna: Artikel verkauft“ oder „Anna: Bestellung
+    abgerechnet“. Keine Kunden, keine Beträge. Antippen öffnet die
+    Stockkarte. Trägt jemand mehreres auf einmal ein, kommt eine Nachricht,
+    z. B. „Anna: 2× Artikel verkauft, Geschenk eingetragen“.
+  • Wenn du willst, zusätzlich eine E-Mail mit allen Einzelheiten.
+
+EINMALIG: SKRIPT AKTUALISIEREN
+  1. Die Google-Tabelle „Stockkarte Verkauf“ öffnen → „Erweiterungen“ →
+     „Apps Script“.
+  2. Den ganzen Inhalt von Code.gs löschen und die neue Datei
+     verkauf-schnittstelle.gs hineinkopieren → Speichern.
+  3. Oben „setup“ wählen → „Ausführen“. Google fragt nach neuen
+     Berechtigungen (externe Dienste aufrufen, E-Mails senden) → mit
+     deinem Konto zulassen (bei „Google hat diese App nicht überprüft“:
+     „Erweitert“ → „Zu … wechseln (unsicher)“, es ist dein eigenes Skript).
+  4. „Bereitstellen“ → „Bereitstellungen verwalten“ → Stift (Bearbeiten) →
+     bei Version „Neue Version“ wählen → „Bereitstellen“.
+     Die URL bleibt gleich, bei den Verkäufern ist nichts zu ändern.
+
+EINMALIG: PUSH AM HANDY EINRICHTEN
+  1. In der Stockkarte „Verkauf“ → „Verkäufer“ → „Benachrichtigung“.
+     Dort steht ein geheimer Kanalname (stockkarte-…) → „Kanalname kopieren“.
+  2. App „ntfy“ aus dem App Store laden → öffnen → „+“ → Kanalname
+     einfügen → „Subscribe“ → Mitteilungen erlauben.
+  3. In der Stockkarte ankreuzen, wofür du eine Meldung willst
+     (Verkäufe, Bestellungen, Geschenke) → „Test senden“ → „Speichern“.
+  Den Kanalnamen niemandem weitergeben: Wer ihn kennt, könnte die
+  Meldungen mitlesen. Willst du später auch eine E-Mail, dort „zusätzlich
+  eine E-Mail“ ankreuzen (leere Adresse = dein Google-Konto).
+  Kommt beim Test „alte Version“, fehlt noch Schritt 4 oben.
+
+NEU-MARKIERUNG IN DER STOCKKARTE
+  Was Verkäufer eingetragen haben, ist in der Stockkarte mit „NEU“
+  markiert (bei abgerechneten Bestellungen/Geschenken „NEU abgerechnet“):
+  • am Reiter „Verkauf“ und an Rechnungen, Lieferscheine, Bestellungen,
+    Eigengebrauch, Geschenke steht die Zahl der neuen Einträge,
+  • oben unter „Verkauf“ ein Kasten „Neu von Verkäufern“ mit Knöpfen, die
+    direkt zur richtigen Liste springen.
+  Die Markierung verschwindet, wenn du den Eintrag öffnest, abhakst oder
+  auf das ✓ im „NEU“ tippst. „Alle gelesen“ entfernt alle auf einmal.
+  Die Markierungen gelten auf allen deinen Geräten.
