@@ -1,5 +1,5 @@
 // Stockkarte: hält die App für den Offline-Betrieb vor. Eigene Dateien: zuerst Netz (für Updates), sonst Zwischenspeicher.
-const CACHE = "stockkarte-v47";
+const CACHE = "stockkarte-v49";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./manifest-verkauf.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./logo.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });

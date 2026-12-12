@@ -108,6 +108,7 @@ dl.kv dd{margin:0;font-family:var(--f-mono);font-size:.9rem;font-variant-numeric
 .gitem.done{opacity:.6}.gitem.done .gname{text-decoration:line-through}
 .gcheck{flex:none;width:32px;height:32px;border-radius:8px;border:2px solid var(--muted);background:var(--surface);color:#fff;font:700 1.1rem var(--f-body);cursor:pointer;display:grid;place-items:center;padding:0}
 .gcheck[aria-pressed="true"]{background:var(--ok);border-color:var(--ok)}
+.gcheck.bereit{background:var(--accent-soft);border-color:var(--accent);font-size:1rem}
 .gbody{flex:1;min-width:0;cursor:pointer}
 .gtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.gtop b{font-family:var(--f-mono);font-weight:500}.gname{font-weight:600}
 .gkonf{white-space:pre-wrap;font-size:.9rem;margin:3px 0 2px}
@@ -3358,9 +3359,9 @@ function vkMailModal(){
   const m=vkMail(); const topic=m.topic||vkTopicNeu(); const ck=(n,l,on)=>`<label><input type="checkbox" name="${n}" ${on?"checked":""}>${l}</label>`;
   openModal(`<div class="row"><h2>Benachrichtigung</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
     <p class="sub" style="margin:0">Sobald ein Verkäufer etwas einträgt, meldet sich dein Google-Skript, auch wenn die Stockkarte gerade zu ist. Deine eigenen Einträge lösen nichts aus.</p>
-    <div class="field full"><span class="lab">Melden bei</span><div class="seg arb">${ck("mverkauf","Verkäufen (Rechnung, Lieferschein, Eigengebrauch)",m.verkauf)}${ck("mbestellung","Bestellungen (aufgegeben, abgerechnet)",m.bestellung)}${ck("mgeschenk","Geschenken (eingetragen, abgerechnet)",m.geschenk)}</div></div>
+    <div class="field full"><span class="lab">Melden bei</span><div class="seg arb">${ck("mverkauf","Verkäufen (Rechnung, Lieferschein, Eigengebrauch)",m.verkauf)}${ck("mbestellung","Bestellungen (aufgegeben, abholbereit, abgerechnet)",m.bestellung)}${ck("mgeschenk","Geschenken (eingetragen, abholbereit, abgerechnet)",m.geschenk)}</div></div>
     <div class="field full"><span class="lab">Push-Nachricht aufs Handy</span>
-      <label class="gerl"><input type="checkbox" name="mpush" ${m.push||!m.topic?"checked":""}> Push über die kostenlose App „ntfy“ – nur Verkäufer und was passiert ist, z. B. „Anna: Artikel verkauft“</label>
+      <label class="gerl"><input type="checkbox" name="mpush" ${m.push||!m.topic?"checked":""}> Push über die kostenlose App „ntfy“ – nur Verkäufer und was passiert ist, z. B. „Anna: Artikel verkauft“. Gesendet wird vom Handy des Verkäufers, sobald sein Eintrag angekommen ist.</label>
       <input type="hidden" name="mtopic" value="${esc(topic)}">
       <div class="codebox" id="vk-topic">${esc(topic)}</div>
       <div class="row"><button class="btn" type="button" data-act="vk-topic-copy">Kanalname kopieren</button></div>
@@ -3393,9 +3394,9 @@ const VKA = {
       const t=Sync.tombs?.geschenke?.[g.id]; if(!l && t && t>=(g.geaendert||"")) continue;
       // was hat ein Verkäufer Neues gemacht? (eigene Einträge haben kein „von“ bzw. „erledigtVon“)
       const bez=x=>!!(x && x.erledigt && x.bez);
-      const was = !l ? (g.von?"neu":"") : (!bez(l) && bez(g) && g.erledigtVon) ? "abgerechnet" : (!l.erledigt && g.erledigt && g.erledigtVon) ? "erledigt" : "";
+      const was = !l ? (g.von?"neu":"") : (!bez(l) && bez(g) && g.erledigtVon) ? "abgerechnet" : (!l.erledigt && g.erledigt && g.erledigtVon) ? "erledigt" : (!l.bereit && g.bereit && !g.erledigt && g.bereitVon) ? "bereit" : "";
       await G.adminPut(g); n++;
-      if(was) await neuSetzen(g.id, g.typ==="bestellung"?"bestellungen":"geschenke", was==="neu"?g.von:g.erledigtVon, was); }
+      if(was) await neuSetzen(g.id, g.typ==="bestellung"?"bestellungen":"geschenke", was==="neu"?g.von:was==="bereit"?g.bereitVon:g.erledigtVon, was); }
     this.upd(m=>{ m.gSince=r.jetzt||""; });
     return n;
   },
@@ -3465,7 +3466,7 @@ async function neuWeg(ids){ const c=neuCfg(); const m={...(c.ids||{})}; let x=fa
   for(const id of Object.keys(m)) if(!neuListe().some(n=>n.id===id)) { delete m[id]; x=true; }   // Gelöschtes aufräumen
   if(x) await store.save("einstellungen",{...c, id:"neu", ids:m}); }
 function neuChip(id){ const n=neuInfo(id); if(!n) return "";
-  const t = n.was==="abgerechnet" ? "NEU abgerechnet" : n.was==="erledigt" ? (n.k==="bestellungen"?"NEU geliefert":"NEU abgeholt") : "NEU";
+  const t = n.was==="abgerechnet" ? "NEU abgerechnet" : n.was==="bereit" ? "NEU abholbereit" : n.was==="erledigt" ? (n.k==="bestellungen"?"NEU geliefert":"NEU abgeholt") : "NEU";
   return `<button type="button" class="chip neu" data-act="neu-ok" data-id="${esc(id)}" title="Als gelesen markieren" aria-label="${t} – als gelesen markieren">${t} <span aria-hidden="true">✓</span></button>`; }
 function neuBanner(){
   const l=neuListe(); if(VK || !l.length) return "";
@@ -3534,6 +3535,21 @@ function vkShare(v){
 }
 
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
+// Push an den Imker (App „ntfy“): geht direkt vom Verkäufer-Handy an ntfy.sh, erst wenn der Eintrag beim Skript angekommen ist.
+// Inhalt nur Verkäufer + was passiert ist. (Vom Google-Server aus bremst ntfy oft, weil sich viele Skripte dieselben Adressen teilen.)
+async function ntfySend(topic, text){ const r=await fetch("https://ntfy.sh/"+encodeURIComponent(topic)+"?title=Stockkarte&tags=bee", {method:"POST", body:text}); if(!r.ok) throw new Error("ntfy antwortet "+r.status); }
+const pushLabelG = (g, was) => { const B=g.typ==="bestellung"; return was==="abgerechnet" ? (B?"Bestellung abgerechnet":"Geschenk abgerechnet") : was==="bereit" ? (B?"Bestellung abholbereit":"Geschenk abholbereit") : was==="erledigt" ? (B?"Bestellung geliefert":"Geschenk abgeholt") : (B?"Bestellung aufgegeben":"Geschenk eingetragen"); };
+const VKP = {
+  key:"stockkarte-vk-push",
+  get(){ try{ return JSON.parse(localStorage.getItem(this.key)||"[]"); }catch(e){ return []; } },
+  set(l){ try{ localStorage.setItem(this.key, JSON.stringify(l)); }catch(e){} },
+  add(art, label){ const p=VKS.d.push; if(!p || !p.topic || !p[art]) return; const l=this.get(); l.push(label); this.set(l); },
+  async flush(){
+    const p=VKS.d.push, l=this.get(); if(!l.length) return; if(!p?.topic){ this.set([]); return; }
+    const n=new Map(); for(const w of l) n.set(w,(n.get(w)||0)+1);
+    try{ await ntfySend(p.topic, (VKS.d.ich?.name||"Verkäufer")+": "+[...n].map(([w,k])=>(k>1?k+"× ":"")+w).join(", ")); this.set(this.get().slice(l.length)); }catch(e){}   // sonst beim nächsten Mal
+  }
+};
 const VKS = {
   d:{}, queue:[], busy:false, tab:"verkauf", st:"", msg:"", gesperrt:false,
   load(){ try{ this.d=JSON.parse(localStorage.getItem("stockkarte-vk-daten")||"{}"); }catch(e){ this.d={}; } try{ this.queue=JSON.parse(localStorage.getItem("stockkarte-vk-queue")||"[]"); }catch(e){ this.queue=[]; } this.apply(); },
@@ -3546,13 +3562,16 @@ const VKS = {
     if(this.busy) return; if(!navigator.onLine){ this.st="offline"; this.pill(); vkRender(); return; }
     this.busy=true; this.pill();
     try{
-      if(this.queue.length){ const r=await gas(VK.u, {key:VK.k, action:"send", verkaeufe:this.queue}); const ok=new Set(r.ids||[]); this.queue=this.queue.filter(x=>!ok.has(x.id)); this.save(); }
+      const gesendet=[];
+      if(this.queue.length){ const r=await gas(VK.u, {key:VK.k, action:"send", verkaeufe:this.queue}); const ok=new Set(r.ids||[]); gesendet.push(...this.queue.filter(x=>ok.has(x.id))); this.queue=this.queue.filter(x=>!ok.has(x.id)); this.save(); }
       const r=await gas(VK.u, {key:VK.k, action:"init"});
       const alt=JSON.stringify(this.d.artikel||[]);
-      this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], lager:r.lager||[], bestand:r.bestand||{}, lagerStand:r.lagerStand||"", stand:new Date().toISOString()}; this.save(); this.apply();
+      this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], lager:r.lager||[], bestand:r.bestand||{}, lagerStand:r.lagerStand||"", push:r.push||null, stand:new Date().toISOString()}; this.save(); this.apply();
+      for(const x of gesendet) VKP.add("verkauf", x.typ==="eigen"?"Eigengebrauch eingetragen":"Artikel verkauft");
       if(modalCtx?.kind==="doc" && alt!==JSON.stringify(this.d.artikel)){ modalCtx.pos=readPos(); refreshPos(); }
       this.st="ok"; this.msg=""; this.gesperrt=false; this.ungueltig=false;
       try{ await G.vkSync(); }catch(e){ G.fehler=G.fehlerText(e); }
+      await VKP.flush();
     }catch(e){
       if(e.code==="gesperrt"||e.code==="key"){ this.gesperrt=true; this.ungueltig=e.code==="key"; this.st="fehler"; this.msg=e.code==="key"?"Die Imkerei kennt diesen Zugang (noch) nicht. Das ist KEINE Sperre. Bitte beim Imker melden: Er öffnet die App einmal mit Internet, prüft unter Verkauf → Verkäufer, dass du dort stehst, und schickt dir sonst den Link neu. Die App versucht es alle paar Minuten von selbst wieder.":e.message; }
       else if(!navigator.onLine || e instanceof TypeError){ this.st="offline"; this.msg="Keine Verbindung – deine Verkäufe sind gespeichert und werden automatisch gesendet."; }
@@ -3646,11 +3665,14 @@ function vkClick(act, id){
     case "vk-topic-copy": { const t=$("#vk-topic")?.textContent||""; if(navigator.clipboard) navigator.clipboard.writeText(t).then(()=>toast("Kanalname kopiert – jetzt in ntfy einfügen."),()=>toast("Bitte den Kanalnamen lang drücken und kopieren.")); else toast("Bitte den Kanalnamen lang drücken und kopieren."); return true; }
     case "vk-testmail": { const d=formData(); const an=(d.man||"").trim(); if(an && !$("#f-man").checkValidity()){ toast("Die E-Mail-Adresse stimmt nicht."); return true; }
       const push=!!d.mpush, mail=!!d.mmail; if(!push && !mail){ toast("Bitte Push oder E-Mail ankreuzen."); return true; }
-      const btn=$('[data-act="vk-testmail"]'); btn.disabled=true; btn.textContent="Sende …"; const c=vkCfg();
-      gas(c.url,{admin:c.admin, action:"testmail", an, push, mail, topic:d.mtopic, app:Sync.redirectUri()})
-        .then(()=>toast(`Test gesendet. ${push?"Die Push-Nachricht sollte gleich in ntfy erscheinen. ":""}${mail?"Schau auch ins E-Mail-Postfach (auch in den Spam-Ordner).":""}`))
-        .catch(e=>toast(e.code==="recht" || /berechtigung|permission|authori[sz]/i.test(e.message) ? "Dem Google-Skript fehlt noch eine Berechtigung: Im Skript-Editor oben „setup“ wählen → „Ausführen“ und bei Google ALLE Häkchen setzen (bzw. „Alle auswählen“). Danach nochmal testen." : /Unbekannte Aktion/.test(e.message) ? "Dein Google-Skript ist noch die alte Version. Bitte das neue Skript einfügen und neu bereitstellen (ANLEITUNG.txt, „BENACHRICHTIGUNG“)." : "Nicht gesendet: "+errText(e)))
-        .finally(()=>{ btn.disabled=false; btn.textContent="Test senden"; });
+      const btn=$('[data-act="vk-testmail"]'); btn.disabled=true; btn.textContent="Sende …"; const c=vkCfg(); const ok=[], fehler=[];
+      (async()=>{
+        if(push) try{ await ntfySend(d.mtopic, "Test: So sieht es aus, wenn ein Verkäufer etwas einträgt, z. B. „Anna: Artikel verkauft“."); ok.push("Push-Nachricht gesendet, sie sollte gleich in ntfy erscheinen."); }
+          catch(e){ fehler.push("Push nicht gesendet: "+(e instanceof TypeError?"keine Verbindung zu ntfy.sh":errText(e))); }
+        if(mail) try{ await gas(c.url,{admin:c.admin, action:"testmail", an, mail:true, app:Sync.redirectUri()}); ok.push("E-Mail gesendet, schau ins Postfach (auch in den Spam-Ordner)."); }
+          catch(e){ fehler.push(e.code==="recht" || /berechtigung|permission|authori[sz]/i.test(e.message) ? "E-Mail: Dem Google-Skript fehlt noch eine Berechtigung. Im Skript-Editor oben „setup“ wählen → „Ausführen“ und bei Google ALLE Häkchen setzen." : /Unbekannte Aktion/.test(e.message) ? "E-Mail: Dein Google-Skript ist noch die alte Version. Bitte das neue Skript einfügen und neu bereitstellen." : "E-Mail nicht gesendet: "+errText(e)); }
+        toast([...fehler, ...ok].join(" "));
+      })().finally(()=>{ btn.disabled=false; btn.textContent="Test senden"; });
       return true; }
     case "vk-pub": VKA.upd(m=>{ delete m.pubSig; }); VKA.run(true); return true;
     case "vk-new": vkSellerModal({}); return true;
@@ -3670,7 +3692,7 @@ function vkClick(act, id){
     case "vk-exit": {
       if(VKS.queue.length && !confirm(`${VKS.queue.length} Verkäufe sind noch nicht gesendet und gehen verloren. Trotzdem beenden?`)) return true;
       if(!VKS.queue.length && !confirm("Verkäufermodus auf diesem Gerät beenden? Du brauchst dann wieder den Link.")) return true;
-      for(const k of [VK_KEY,"stockkarte-vk-daten","stockkarte-vk-queue","stockkarte-vk-gesch"]) localStorage.removeItem(k);
+      for(const k of [VK_KEY,"stockkarte-vk-daten","stockkarte-vk-queue","stockkarte-vk-gesch","stockkarte-vk-push"]) localStorage.removeItem(k);
       location.replace(location.pathname); return true; }
   }
   return false;
@@ -3714,7 +3736,7 @@ const hrCfg = () => state.einstellungen.find(x=>x.id==="herrichten") || {};
 function hrBedarf(b){
   const m=new Map(), frei=[];
   const add=(key,name,n,g,art)=>{ const o=m.get(key)||{key,name,n:0,wer:[],art,bis:""}; o.n+=n; o.wer.push([g.name||"?",n,g.id]); if(g.bis && (!o.bis || g.bis<o.bis)) o.bis=g.bis; m.set(key,o); };
-  for(const g of gListe(b).filter(g=>!g.erledigt)){
+  for(const g of gListe(b).filter(g=>!g.erledigt && !g.bereit)){   // abholbereite sind schon fertig
     const sets = b ? 1 : (num(g.menge)||1); let hat=false;
     for(const x of (Array.isArray(g.artikel)?g.artikel:[])){ const n=(num(x.menge)||0)*sets; if(n>0){ add("a:"+x.id, x.name||artikelById(x.id)?.name||"?", n, g, "artikel"); hat=true; } }
     if(!b && g.verp) add("v:"+g.verp, g.verp, sets, g, "verp");
@@ -3740,7 +3762,7 @@ function hrBlock(b){
   const andere=hrBedarf(!b).list; const ges=key=>list.concat(andere).filter(x=>x.key===key).reduce((a,x)=>a+x.n,0);
   const titel=b?"Bestellungen":"Geschenke";
   if(!list.length && !frei.length) return `<section class="panel"><h3 style="margin:0">${titel}</h3><p class="sub" style="margin:0">Keine offenen ${titel}.</p></section>`;
-  return `<section class="panel"><div class="row"><h3 style="margin:0">${titel}</h3><span class="sub">${gListe(b).filter(g=>!g.erledigt).length} offen</span><span class="spacer"></span>${list.length?`<span class="chip ${fertig===list.length?"ok":"mut"}">${fertig} von ${list.length} hergerichtet</span>`:""}</div>
+  return `<section class="panel"><div class="row"><h3 style="margin:0">${titel}</h3><span class="sub">${gListe(b).filter(g=>!g.erledigt&&!g.bereit).length} herzurichten${(()=>{ const n=gListe(b).filter(g=>!g.erledigt&&g.bereit).length; return n?` · ${n} abholbereit`:""; })()}</span><span class="spacer"></span>${list.length?`<span class="chip ${fertig===list.length?"ok":"mut"}">${fertig} von ${list.length} hergerichtet</span>`:""}</div>
     ${list.length?`<div class="hrlist">${list.map(o=>{ const ok=hrFertig(b,o), teil=hrHat(b,o); const lb=o.art==="artikel"?bestand(o.key.slice(2)):null;
       return `<label class="hritem${ok?" done":""}"><input type="checkbox" name="hr" value="${esc(k+"|"+o.key)}" ${ok?"checked":""}>
         <span class="hrn">${fmtNum(o.n,2)} ×</span>
@@ -3762,7 +3784,10 @@ const G = {
   wer(){ return VK ? (VKS.d.ich?.name||"") : ""; },
   async save(g){
     const rec={...g, geaendert:new Date().toISOString()};
-    if(VK){ this.vk.list=this.vk.list.filter(x=>x.id!==rec.id); if(!rec.geloescht) this.vk.list.push(rec); this.vk.pend[rec.id]=rec; this.vkSave(); vkRender(); VKS.sync(); return; }
+    if(VK){ const vor=this.vk.list.find(x=>x.id===rec.id); const bez=x=>!!(x && x.erledigt && x.bez);
+      const was = rec.geloescht ? "" : !vor ? "neu" : (!bez(vor) && bez(rec)) ? "abgerechnet" : (!vor.erledigt && rec.erledigt) ? "erledigt" : (!vor.bereit && rec.bereit && !rec.erledigt) ? "bereit" : "";
+      if(was){ this.vk.pp ||= {}; if(this.vk.pp[rec.id]!=="neu") this.vk.pp[rec.id]=was; } else if(rec.geloescht && this.vk.pp) delete this.vk.pp[rec.id];
+      this.vk.list=this.vk.list.filter(x=>x.id!==rec.id); if(!rec.geloescht) this.vk.list.push(rec); this.vk.pend[rec.id]=rec; this.vkSave(); vkRender(); VKS.sync(); return; }
     if(rec.geloescht) await store.remove("geschenke", rec.id); else await store.save("geschenke", rec);
     VKA.gQueue(rec.id); await bestSync();
   },
@@ -3771,6 +3796,7 @@ const G = {
     const p={...this.vk.pend};
     const r=await gas(VK.u, {key:VK.k, action:"geschenke", since:this.vk.since||"", upsert:Object.values(p)});
     for(const id in p) if(this.vk.pend[id]===p[id]) delete this.vk.pend[id];
+    for(const id in p){ const w=this.vk.pp?.[id]; if(w && !this.vk.pend[id]){ VKP.add(p[id].typ==="bestellung"?"bestellung":"geschenk", pushLabelG(p[id], w)); delete this.vk.pp[id]; } }
     const m=new Map(this.vk.list.map(x=>[x.id,x]));
     for(const g of r.geschenke||[]){ if(!g?.id || this.vk.pend[g.id]) continue; const l=m.get(g.id);
       if(l && (l.geaendert||"")>=(g.geaendert||"")) continue; if(g.geloescht) m.delete(g.id); else m.set(g.id,g); }
@@ -3791,11 +3817,12 @@ function gaFeld(liste, B){
 function gaLesen(){ return [...document.querySelectorAll("#ga-rows .garow")].map(r=>{ const id=r.dataset.id; const a=artikelById(id); return {id, name:a?.name||r.querySelector(".ganame").textContent, menge:num(r.querySelector("input").value)||0}; }).filter(x=>x.menge>0); }
 function gZeile(g, heute){
   const spaet = !g.erledigt && g.bis && g.bis<heute;
-  const info=[g.von?"aufgenommen von "+esc(g.von):"", g.tel?esc(g.tel):"", g.erledigt?"erledigt "+fmtDate(g.erledigt)+(g.erledigtVon?" von "+esc(g.erledigtVon):""):""].filter(Boolean).join(" · ");
+  const info=[g.von?"aufgenommen von "+esc(g.von):"", g.tel?esc(g.tel):"", g.bereit&&!g.erledigt?"abholbereit seit "+fmtDate(g.bereit)+(g.bereitVon?" von "+esc(g.bereitVon):""):"", g.erledigt?"erledigt "+fmtDate(g.erledigt)+(g.erledigtVon?" von "+esc(g.erledigtVon):""):""].filter(Boolean).join(" · ");
   return `<div class="gitem${g.erledigt?" done":""}">
-    <button class="gcheck" data-act="g-tick" data-id="${esc(g.id)}" aria-pressed="${!!g.erledigt}" aria-label="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}" title="${g.erledigt?"Wieder auf offen setzen":"Als erledigt abhaken"}">${g.erledigt?"✓":""}</button>
+    ${(()=>{ const t = g.erledigt ? "Wieder auf abholbereit setzen" : g.bereit ? "Abgeholt: erledigt und abrechnen" : "Als abholbereit markieren (fertig hergerichtet)";
+      return `<button class="gcheck${!g.erledigt&&g.bereit?" bereit":""}" data-act="g-tick" data-id="${esc(g.id)}" aria-pressed="${g.erledigt?"true":g.bereit?"mixed":"false"}" aria-label="${t}" title="${t}">${g.erledigt?"✓":g.bereit?"📦":""}</button>`; })()}
     <div class="gbody" data-act="g-edit" data-id="${esc(g.id)}" tabindex="0">
-      <div class="gtop">${g.typ==="bestellung"?"":`<b>${fmtNum(num(g.menge)||0,2)} ×</b>`}<span class="gname">${esc(g.name)}</span>${neuChip(g.id)}${g.verp?`<span class="chip serie">${esc(g.verp)}</span>`:""}${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}${g.typ!=="bestellung"&&gSetPreis(g)>0&&!(g.bez&&g.erledigt)?`<span class="chip mut">${eur(gSetPreis(g))}${(num(g.menge)||1)!==1?" je Set":""}</span>`:""}${g.bez&&g.erledigt?`<span class="chip ok">bezahlt ${eur(g.bez.betrag)} ${g.bez.zahlung==="bank"?"Bank":"bar"}</span>`:""}</div>
+      <div class="gtop">${g.typ==="bestellung"?"":`<b>${fmtNum(num(g.menge)||0,2)} ×</b>`}<span class="gname">${esc(g.name)}</span>${neuChip(g.id)}${g.verp?`<span class="chip serie">${esc(g.verp)}</span>`:""}${!g.erledigt&&g.bereit?`<span class="chip ok">abholbereit</span>`:""}${g.bis?`<span class="chip ${spaet?"bad":g.erledigt?"mut":"warn"}">bis ${fmtDate(g.bis)}</span>`:""}${g.typ!=="bestellung"&&gSetPreis(g)>0&&!(g.bez&&g.erledigt)?`<span class="chip mut">${eur(gSetPreis(g))}${(num(g.menge)||1)!==1?" je Set":""}</span>`:""}${g.bez&&g.erledigt?`<span class="chip ok">bezahlt ${eur(g.bez.betrag)} ${g.bez.zahlung==="bank"?"Bank":"bar"}</span>`:""}</div>
       ${gArtText(g)?`<div class="gkonf"><b>${esc(gArtText(g))}</b></div>`:""}${g.konfig?`<div class="gkonf">${esc(g.konfig)}</div>`:""}
       ${info?`<div class="sub">${info}</div>`:""}
     </div></div>`;
@@ -3804,11 +3831,12 @@ function viewGeschenke(){
   const B=gBest(); const f=state.gFilter||"offen"; const all=gListe(B); const heute=todayISO();
   const offen=all.filter(g=>!g.erledigt).sort((a,b)=>(a.bis||"9999").localeCompare(b.bis||"9999") || (a.erstellt||"").localeCompare(b.erstellt||""));
   const erl=all.filter(g=>g.erledigt).sort((a,b)=>(b.erledigt||"").localeCompare(a.erledigt||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
-  const list = f==="offen" ? [...erl.filter(g=>neuInfo(g.id)), ...offen] : f==="erledigt" ? erl : [...offen, ...erl];   // neu Abgerechnetes bleibt sichtbar, bis es gelesen ist
+  const ber=offen.filter(g=>g.bereit);
+  const list = f==="offen" ? [...erl.filter(g=>neuInfo(g.id)), ...offen] : f==="bereit" ? ber : f==="erledigt" ? erl : [...offen, ...erl];   // neu Abgerechnetes bleibt sichtbar, bis es gelesen ist
   return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}
-  <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span>${!B&&!VK?`<button class="btn" data-act="g-verp">Verpackungspreise</button>`:""}<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button></div>
-  ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${B?(f==="erledigt"?"Noch keine erledigten Bestellungen.":"Keine offenen Bestellungen. Tippe auf „+ Bestellung“, trag Kunde und Artikel ein und hake die Bestellung ab, sobald sie geliefert bzw. abgeholt ist."):f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button>`:""}</div>`}
-  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} ${B?"Beim Abhaken kannst du „bezahlt“ ankreuzen: Dann kommt der Betrag ins Kassabuch und die Ware wird vom Lager abgebucht, ganz ohne Rechnung. Braucht der Kunde eine Rechnung, nimm „Rechnung erstellen“ in der Bestellung.":"Beim Abhaken ist „bezahlt“ angekreuzt: Der Preis kommt ins Kassabuch und die Artikel werden vom Lager abgebucht."}</p>`;
+  <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["bereit",`Abholbereit (${ber.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span>${!B&&!VK?`<button class="btn" data-act="g-verp">Verpackungspreise</button>`:""}<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button></div>
+  ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${f==="bereit"?"Nichts abholbereit. Tippe bei einem fertig hergerichteten Eintrag einmal auf das Kästchen.":B?(f==="erledigt"?"Noch keine erledigten Bestellungen.":"Keine offenen Bestellungen. Tippe auf „+ Bestellung“, trag Kunde und Artikel ein und hake die Bestellung ab, sobald sie geliefert bzw. abgeholt ist."):f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button>`:""}</div>`}
+  <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} Kästchen einmal tippen = abholbereit 📦 (fertig hergerichtet), beim Abholen nochmal tippen = erledigt und abrechnen. ${B?"Beim Abhaken kannst du „bezahlt“ ankreuzen: Dann kommt der Betrag ins Kassabuch und die Ware wird vom Lager abgebucht, ganz ohne Rechnung. Braucht der Kunde eine Rechnung, nimm „Rechnung erstellen“ in der Bestellung.":"Beim Abhaken ist „bezahlt“ angekreuzt: Der Preis kommt ins Kassabuch und die Artikel werden vom Lager abgebucht."}</p>`;
 }
 function gModal(g){
   const isNew=!g.id; const B=g.typ==="bestellung";
@@ -3826,6 +3854,7 @@ function gModal(g){
       ${B?"":F("Angebot / Preis",`<div id="g-angebot">${gAngebotHtml({...g, preis:g.preis??null})}</div>${F("Preis je Set (€)",inp("gpreis",g.preis!=null?fmtEin(g.preis):"",`inputmode="decimal" placeholder="${fmtEin(gSetCalc(g.artikel||[], g.verp))}"`)+`<span class="hint">Leer lassen = laut Preisliste. Zum Runden einfach eintragen, z. B. 15,00.</span>`)}`,"full")}
       ${F("Abholung / Lieferung bis",inp("bis",g.bis,'type="date"'))}
       ${F("Telefon",inp("tel",g.tel,'type="tel" placeholder="optional"'))}
+      ${F("Abholbereit",`<label class="gerl"><input type="checkbox" name="bereit" value="1" ${g.bereit?"checked":""}> fertig hergerichtet, wartet auf Abholung</label>`,"full")}
       ${F("Erledigt",`<label class="gerl"><input type="checkbox" name="erledigt" value="1" ${g.erledigt?"checked":""}> ${B?"geliefert / abgeholt":"verkauft / abgeholt"}</label>`,"full")}
       ${(()=>{ const an = g.bez ? true : (!B && g._neuErl!==false && !g._altErl); const soll = B?gPreis(g.artikel||[]):gGesamt(g); return `<div id="bez-best" class="fields full" style="grid-column:1/-1;${g.erledigt?"":"display:none"}">
         ${F(B?"Bezahlt ohne Rechnung":"Bezahlt",`<label class="gerl"><input type="checkbox" name="bbez" value="1" ${an?"checked":""}> bezahlt, ins Kassabuch${VK?" (beim Imker)":""} und vom Lager abbuchen</label><span class="hint">${B?"Nur ankreuzen, wenn du keine Rechnung erstellst. Mit Rechnung bucht die Rechnung.":"Nicht ankreuzen, wenn du dafür eine Rechnung schreibst."}</span>`,"full")}
@@ -3910,6 +3939,7 @@ function gSubmit(ctx, d){
   if(g.typ!=="bestellung"){ if(d.gpreis){ const p=num(d.gpreis); if(p==null||p<0){ toast("Bitte einen gültigen Preis je Set eingeben."); return true; } g.preis=r2(p); } else delete g.preis; }
   if(!r.id){ g.erstellt=new Date().toISOString(); g.von=wer; }
   if(d.erledigt && !r.erledigt) g.erledigtVon=wer; if(!d.erledigt) delete g.erledigtVon;
+  if(d.bereit || d.erledigt){ g.bereit=r.bereit||todayISO(); if(!r.bereit) g.bereitVon=wer; } else { g.bereit=null; delete g.bereitVon; }
   if(g.typ==="bestellung") delete g.verp;
   { if(d.erledigt && d.bbez){ const betrag = d.bbetrag ? num(d.bbetrag) : g.typ==="bestellung" ? gPreis(artikel) : gGesamt(g); if(betrag==null || betrag<0){ toast("Bitte einen gültigen Betrag eingeben."); return true; }
       g.bez={datum:d.bdatum||todayISO(), zahlung:d.bzahlung||"bar", betrag:r2(betrag), ...(mehrLager()&&d.blager?{lagerId:d.blager}:{})}; if(VK&&d.blager) merkeLager(d.blager); }
@@ -3930,8 +3960,9 @@ function gClick(act, id){
     case "g-edit": { const g=G.list().find(x=>x.id===id); if(g && neuInfo(id)) neuWeg(id); if(g) gModal({...g, ...(g.erledigt&&!g.bez?{_altErl:true}:{})}); return true; }
     case "g-filter": state.gFilter=id; VK ? vkRender() : render(); return true;
     case "g-tick": { const g=G.list().find(x=>x.id===id); if(!g) return true; if(neuInfo(id)) neuWeg(id);
-      if(!g.erledigt){ gModal({...g, erledigt:todayISO()}); return true; } const n={...g, erledigt: g.erledigt?null:todayISO()}; if(n.erledigt) n.erledigtVon=G.wer(); else delete n.erledigtVon;
-      busy(async()=>{ await G.save(n); toast(n.erledigt?`${g.name}: erledigt ✓`:`${g.name}: wieder offen`); }); return true; }
+      if(!g.erledigt && g.bereit){ gModal({...g, erledigt:todayISO()}); return true; }   // 2. Schritt: abgeholt → erledigt und abrechnen
+      const n={...g}; if(g.erledigt){ n.erledigt=null; delete n.erledigtVon; } if(!n.bereit){ n.bereit=todayISO(); n.bereitVon=G.wer(); }
+      busy(async()=>{ await G.save(n); toast(g.erledigt?`${g.name}: wieder abholbereit`:`${g.name}: abholbereit 📦 – beim Abholen nochmal tippen zum Abrechnen`); }); return true; }
     case "g-vorl": { const t=$("#f-konfig"); const v=modalCtx?.vorl?.[+id]; if(t && v){ t.value=v.k; const r=$(`#sheet input[name=verp][value="${v.verp}"]`); if(r) r.checked=true; gaSetzen(v.art); gaSumme(); } return true; }
     case "ga-m": case "ga-p": { const i=document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"] input`); if(i){ const n=Math.max(0,(num(i.value)||0)+(act==="ga-p"?1:-1)); i.value=fmtNum(n,2); gaSumme(); } return true; }
     case "ga-x": { document.querySelector(`#ga-rows .garow[data-id="${CSS.escape(id)}"]`)?.remove(); gaOpt(); return true; }

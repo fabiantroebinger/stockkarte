@@ -340,6 +340,27 @@ Unten erscheint eine Leiste:
     Serie unter „Zucht“ gleich mit löschen.
 
 
+ABHOLBEREIT (Geschenke und Bestellungen)
+----------------------------------------
+Das Kästchen links bei jedem Geschenk bzw. jeder Bestellung hat jetzt zwei
+Schritte:
+  1. Einmal tippen = abholbereit 📦: fertig hergerichtet, wartet auf
+     Abholung. Es wird noch nichts abgerechnet.
+  2. Beim Abholen nochmal tippen = erledigt. Es öffnet sich das Fenster
+     zum Abrechnen („bezahlt“ → Kassabuch und Lager), wie bisher.
+  • Tippen auf ein erledigtes Kästchen setzt es wieder auf abholbereit
+    (die Buchung im Kassabuch wird dann wieder entfernt).
+  • Im Fenster eines Eintrags gibt es dafür auch das Kästchen
+    „Abholbereit“.
+  • Oben gibt es den Filter „Abholbereit“: alles, was fertig ist und
+    abgeholt werden kann.
+  • Unter „Herrichten“ zählen abholbereite Einträge nicht mehr mit, sie sind
+    ja schon fertig.
+  • Macht ein Verkäufer etwas abholbereit, steht bei dir „NEU abholbereit“
+    und du bekommst (wenn eingeschaltet) eine Push-Nachricht, z. B.
+    „Anna: Geschenk abholbereit“.
+
+
 HERRICHTEN (nur für dich)
 -------------------------
 „Verkauf“ → „Herrichten“: Für alle OFFENEN Geschenke und Bestellungen steht
@@ -364,9 +385,14 @@ abrechnet, meldet sich dein Google-Skript, auch wenn die Stockkarte gerade
 zu ist. Deine eigenen Einträge lösen nichts aus.
   • Push-Nachricht über die kostenlose App „ntfy“: nur der Verkäufer und
     was passiert ist, z. B. „Anna: Artikel verkauft“ oder „Anna: Bestellung
-    abgerechnet“. Keine Kunden, keine Beträge. Antippen öffnet die
-    Stockkarte. Trägt jemand mehreres auf einmal ein, kommt eine Nachricht,
-    z. B. „Anna: 2× Artikel verkauft, Geschenk eingetragen“.
+    abgerechnet“. Keine Kunden, keine Beträge. Trägt jemand mehreres auf
+    einmal ein, kommt eine Nachricht, z. B. „Anna: 2× Artikel verkauft,
+    Geschenk eingetragen“.
+    Gesendet wird vom Handy des Verkäufers, sobald sein Eintrag beim
+    Google-Skript angekommen ist (ohne Internet: sobald es wieder geht).
+    Antippen öffnet die App ntfy. Die Stockkarte dann wie gewohnt über das
+    Symbol am Home-Bildschirm öffnen: Ein Link würde sie am iPhone immer in
+    Safari öffnen, und dort sind deine Daten nicht.
   • Wenn du willst, zusätzlich eine E-Mail mit allen Einzelheiten.
 
 EINMALIG: SKRIPT AKTUALISIEREN
@@ -374,14 +400,15 @@ EINMALIG: SKRIPT AKTUALISIEREN
      „Apps Script“.
   2. Den ganzen Inhalt von Code.gs löschen und die neue Datei
      verkauf-schnittstelle.gs hineinkopieren → Speichern.
-  3. Oben „setup“ wählen → „Ausführen“. Google fragt nach neuen
+  3. Oben „setup“ wählen → „Ausführen“. Google fragt evtl. nach neuen
      Berechtigungen → „Berechtigungen prüfen“ → dein Konto wählen
      (bei „Google hat diese App nicht überprüft“: „Erweitert“ → „Zu …
      wechseln (unsicher)“, es ist dein eigenes Skript).
      WICHTIG: Auf der Seite mit den einzelnen Berechtigungen ALLE Häkchen
      setzen bzw. „Alle auswählen“ antippen, besonders „Verbindung zu einem
-     externen Dienst herstellen“ (für Push) und „E-Mails senden“.
-     Fehlt ein Häkchen, meldet „Test senden“ einen Berechtigungsfehler.
+     „E-Mails senden“ (nur nötig, wenn du auch E-Mails willst).
+     Fehlt ein Häkchen, meldet „Test senden“ bei der E-Mail einen
+     Berechtigungsfehler.
      Dann einfach „setup“ nochmal ausführen, es fragt nur das Fehlende nach.
   4. „Bereitstellen“ → „Bereitstellungen verwalten“ → Stift (Bearbeiten) →
      bei Version „Neue Version“ wählen → „Bereitstellen“.
