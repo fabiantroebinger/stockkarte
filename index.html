@@ -443,7 +443,7 @@ const num = v => { const n = parseFloat(String(v).replace(",",".")); return isFi
 const fmtNum = (n,d=1) => n==null ? "–" : n.toLocaleString("de-AT",{maximumFractionDigits:d});
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2));
 let toastT;
-function toast(msg){ let t=$(".toast"); if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t);} t.textContent=msg; clearTimeout(toastT); toastT=setTimeout(()=>t.remove(),2600); }
+function toast(msg){ let t=$(".toast"); if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t);} t.textContent=msg; clearTimeout(toastT); toastT=setTimeout(()=>t.remove(),Math.max(2600, String(msg).length*70)); }
 
 // ---------- Speicher ----------
 const COLLS = ["staende","voelker","eintraege","serien","einstellungen","koeniginnen","einheiten","buchungen","ablage","artikel","lagerbew","kunden","verkaeufe","geschenke"];
@@ -3649,7 +3649,7 @@ function vkClick(act, id){
       const btn=$('[data-act="vk-testmail"]'); btn.disabled=true; btn.textContent="Sende …"; const c=vkCfg();
       gas(c.url,{admin:c.admin, action:"testmail", an, push, mail, topic:d.mtopic, app:Sync.redirectUri()})
         .then(()=>toast(`Test gesendet. ${push?"Die Push-Nachricht sollte gleich in ntfy erscheinen. ":""}${mail?"Schau auch ins E-Mail-Postfach (auch in den Spam-Ordner).":""}`))
-        .catch(e=>toast(/Unbekannte Aktion/.test(e.message) ? "Dein Google-Skript ist noch die alte Version. Bitte das neue Skript einfügen und neu bereitstellen (ANLEITUNG.txt, „BENACHRICHTIGUNG“)." : "Nicht gesendet: "+errText(e)))
+        .catch(e=>toast(e.code==="recht" || /berechtigung|permission|authori[sz]/i.test(e.message) ? "Dem Google-Skript fehlt noch eine Berechtigung: Im Skript-Editor oben „setup“ wählen → „Ausführen“ und bei Google ALLE Häkchen setzen (bzw. „Alle auswählen“). Danach nochmal testen." : /Unbekannte Aktion/.test(e.message) ? "Dein Google-Skript ist noch die alte Version. Bitte das neue Skript einfügen und neu bereitstellen (ANLEITUNG.txt, „BENACHRICHTIGUNG“)." : "Nicht gesendet: "+errText(e)))
         .finally(()=>{ btn.disabled=false; btn.textContent="Test senden"; });
       return true; }
     case "vk-pub": VKA.upd(m=>{ delete m.pubSig; }); VKA.run(true); return true;

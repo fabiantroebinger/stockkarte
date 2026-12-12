@@ -375,9 +375,14 @@ EINMALIG: SKRIPT AKTUALISIEREN
   2. Den ganzen Inhalt von Code.gs löschen und die neue Datei
      verkauf-schnittstelle.gs hineinkopieren → Speichern.
   3. Oben „setup“ wählen → „Ausführen“. Google fragt nach neuen
-     Berechtigungen (externe Dienste aufrufen, E-Mails senden) → mit
-     deinem Konto zulassen (bei „Google hat diese App nicht überprüft“:
-     „Erweitert“ → „Zu … wechseln (unsicher)“, es ist dein eigenes Skript).
+     Berechtigungen → „Berechtigungen prüfen“ → dein Konto wählen
+     (bei „Google hat diese App nicht überprüft“: „Erweitert“ → „Zu …
+     wechseln (unsicher)“, es ist dein eigenes Skript).
+     WICHTIG: Auf der Seite mit den einzelnen Berechtigungen ALLE Häkchen
+     setzen bzw. „Alle auswählen“ antippen, besonders „Verbindung zu einem
+     externen Dienst herstellen“ (für Push) und „E-Mails senden“.
+     Fehlt ein Häkchen, meldet „Test senden“ einen Berechtigungsfehler.
+     Dann einfach „setup“ nochmal ausführen, es fragt nur das Fehlende nach.
   4. „Bereitstellen“ → „Bereitstellungen verwalten“ → Stift (Bearbeiten) →
      bei Version „Neue Version“ wählen → „Bereitstellen“.
      Die URL bleibt gleich, bei den Verkäufern ist nichts zu ändern.
