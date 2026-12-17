@@ -162,6 +162,10 @@ tr:last-child td{border-bottom:0}
 @media (min-width:640px){.overlay{align-items:center;padding:24px}}
 .sheet{background:var(--surface);color:var(--ink);width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:20px max(18px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
 @media (min-width:640px){.sheet{border-radius:14px}}
+.sheet:focus{outline:none}
+.bankhint{display:none}.field:has(input[value=bank]:checked) .bankhint{display:block}.field:has(input[name=bez]:not(:checked)) .bankhint{display:none}
+.fields:has(input[name=zahlung][value=bank]:checked) .kassefeld{display:none}
+.status.kassenbox{display:grid;gap:6px}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:480px){.fields{grid-template-columns:1fr}}
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -1007,8 +1011,9 @@ function showPhoto(id){
   $("#lightbox-root").innerHTML=`<div class="lightbox" data-act="lightbox-close" role="dialog" aria-label="Foto"><img src="${fotoUrl(id)}" alt="Foto in voller Größe"></div>`;
 }
 function openModal(html, ctx){
-  modalCtx=ctx; $("#modal-root").innerHTML=`<div class="overlay" data-act="overlay"><form class="sheet" id="sheet" novalidate>${html}</form></div>`;
-  const first=$("#sheet input:not([type=radio]), #sheet select"); first&&first.focus();
+  modalCtx=ctx; $("#modal-root").innerHTML=`<div class="overlay" data-act="overlay"><form class="sheet" id="sheet" novalidate tabindex="-1">${html}</form></div>`;
+  // kein automatisches Fokussieren: am Handy würde sonst sofort Datumsauswahl bzw. Tastatur aufgehen
+  $("#sheet")?.focus?.({preventScroll:true});
 }
 
 function entryModal(e, carry){
@@ -2415,6 +2420,23 @@ function kassaAnfang(y){
 }
 function kassaEnde(y){ let k=kassaAnfang(y); for(const b of state.buchungen) if(b.zahlung==="bar" && String(b.datum||"").startsWith(y)) k += (b.art==="einnahme"?1:-1)*(num(b.betrag)||0); return r2(k); }
 const anfangLabel = y => anfangManuell(y) ? `Anfangsbestand ${eur(kassaAnfang(y))}` : (kassaErstesJahr()!=null && +y>kassaErstesJahr()) ? `Übertrag aus ${+y-1}: ${eur(kassaAnfang(y))}` : `Anfangsbestand ${eur(0)}`;
+// Bank-Kontostand: von Hand eingetragen (Betrag + Datum), danach laufen alle Bank-Buchungen mit
+const bankCfg = () => firma().bank || null;
+function bankStand(){ const c=bankCfg(); if(!c || c.betrag==null || c.betrag==="") return null; let k=num(c.betrag)||0;
+  for(const b of state.buchungen) if(b.zahlung!=="bar" && (b.datum||"")>(c.datum||"")) k+=(b.art==="einnahme"?1:-1)*(num(b.betrag)||0); return r2(k); }
+const bankHint = () => VK ? "" : `<span class="hint bankhint">${bankStand()==null?"Kontostand Bank noch nicht eingetragen (Kassabuch → „Kontostand Bank“).":`Aktueller Kontostand Bank: <b>${eur(bankStand())}</b>`}</span>`;
+// Kassen: Hauptkasse + je Außenlager optional eine eigene Kasse (Lager-Einstellung kasse:true, wechsel = Wechselgeld, das drin bleibt).
+// Bar-Buchungen tragen kasse:<lagerId>; Umbuchungen zwischen den Kassen liegen in einstellungen "kassen" und zählen nicht als Einnahme/Ausgabe.
+const kassenLager = () => aussenLager().filter(l=>l.kasse);
+const kasseName = id => !id||id===HAUPT ? "Hauptkasse" : "Kasse "+lagerName(id);
+const kasseVon = lid => (lid && lid!==HAUPT && kassenLager().some(l=>l.id===lid)) ? lid : "";
+const kassenCfg = () => state.einstellungen.find(x=>x.id==="kassen") || {};
+const umbListe = () => kassenCfg().umb || [];
+function kasseStand(id, bis){
+  let k=0; for(const b of state.buchungen) if(b.zahlung==="bar" && b.kasse===id && (!bis||(b.datum||"")<=bis)) k+=(b.art==="einnahme"?1:-1)*(num(b.betrag)||0);
+  for(const u of umbListe()) if(!bis||(u.datum||"")<=bis){ if(u.nach===id) k+=num(u.betrag)||0; if(u.von===id) k-=num(u.betrag)||0; }
+  return r2(k); }
+const hauptkasse = (gesamt, bis) => r2(gesamt - kassenLager().reduce((a,l)=>a+kasseStand(l.id,bis),0));
 function jahresDaten(y){
   const list=state.buchungen.filter(b=>String(b.datum||"").startsWith(y));
   const kat={einnahme:{}, ausgabe:{}}; const sum={einnahme:{bar:0,bank:0}, ausgabe:{bar:0,bank:0}}; let ustE=0, ustA=0;
@@ -2463,12 +2485,15 @@ function viewKassa(){
   const f = state.kFilter || "alle";
   const shown = list.filter(b => f==="alle" || (f==="ein"&&b.art==="einnahme") || (f==="aus"&&b.art==="ausgabe") || (f==="bar"&&b.zahlung==="bar") || (f==="bank"&&b.zahlung!=="bar") || (f==="ohne"&&num(b.betrag)&&!(b.dateien||[]).length&&!b.rechnungId)).reverse();
   const ohne = list.filter(b=>b.art==="ausgabe" && num(b.betrag) && !(b.dateien||[]).length).length;
-  return head + `<div class="season"><span><b>${eur(ein)}</b>Einnahmen</span><span><b>${eur(aus)}</b>Ausgaben</span><span><b style="color:${ein-aus<0?"var(--bad)":"var(--ink)"}">${eur(ein-aus)}</b>Ergebnis</span><span><b>${eur(kassa)}</b>Kassastand (bar)</span></div>
+  return head + `<div class="season"><span><b>${eur(ein)}</b>Einnahmen</span><span><b>${eur(aus)}</b>Ausgaben</span><span><b style="color:${ein-aus<0?"var(--bad)":"var(--ink)"}">${eur(ein-aus)}</b>Ergebnis</span><span><b>${eur(kassa)}</b>Kassastand (bar${kassenLager().length?", alle Kassen":""})</span>${bankStand()!=null?`<span><b>${eur(bankStand())}</b>Kontostand Bank</span>`:""}</div>
+  ${kassenLager().length?(()=>{ const bis=SZ()+"-12-31"; const um=umbListe().filter(u=>String(u.datum||"").startsWith(SZ())).sort((a,b)=>(b.datum||"").localeCompare(a.datum||"")).slice(0,6);
+    return `<div class="status kassenbox"><div class="row" style="gap:8px;flex-wrap:wrap"><span>💶 Hauptkasse <b>${eur(hauptkasse(kassa,bis))}</b></span>${kassenLager().map(l=>{ const st=kasseStand(l.id,bis), w=num(l.wechsel)||0; return `<span>· ${esc(kasseName(l.id))} <b>${eur(st)}</b>${w?` <span class="sub">(Wechselgeld ${eur(w)}${st-w>0.004?`, abzuschöpfen ${eur(st-w)}`:""})</span>`:""}</span>`; }).join("")}<span class="spacer"></span><button class="btn" data-act="k-umb">Umbuchen</button></div>
+    ${um.length?`<div class="sub">Umbuchungen: ${um.map(u=>`${fmtDate(u.datum).slice(0,6)} ${esc(kasseName(u.von))} → ${esc(kasseName(u.nach))} ${eur(num(u.betrag))}${u.text?" ("+esc(u.text)+")":""} <button class="btn ghost" style="padding:0 6px" data-act="k-umb-del" data-id="${esc(u.id)}" aria-label="Umbuchung löschen">✕</button>`).join(" · ")}</div>`:""}</div>`; })():""}
   <div class="row"><div class="filters">${[["alle","Alle"],["ein","Einnahmen"],["aus","Ausgaben"],["bar","Bar"],["bank","Bank"],["ohne","ohne Beleg"]].map(([k,l])=>`<button data-act="k-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span>
-    <button class="btn" data-act="k-anfang">${anfangLabel(SZ())}</button><button class="btn" data-act="k-csv" ${list.length?"":"disabled"}>Als CSV speichern</button><button class="btn primary" data-act="k-new">+ Buchung</button></div>
+    <button class="btn" data-act="k-anfang">${anfangLabel(SZ())}</button><button class="btn" data-act="k-bank">${bankStand()==null?"Kontostand Bank eintragen":"Kontostand Bank"}</button>${mehrLager()?`<button class="btn" data-act="k-kassen">Kassen</button>`:""}<button class="btn" data-act="k-csv" ${list.length?"":"disabled"}>Als CSV speichern</button><button class="btn primary" data-act="k-new">+ Buchung</button></div>
   ${ohne?`<div class="status warn">${ohne===1?"1 Ausgabe hat":ohne+" Ausgaben haben"} noch keinen Beleg. Tippe die Zeile an und füge ein Foto oder PDF der Rechnung hinzu.</div>`:""}
   ${shown.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Nr</th><th>Datum</th><th>Text</th><th>Zahlung</th><th class="num">Einnahme</th><th class="num">Ausgabe</th><th class="num">Kassa</th><th>Beleg</th></tr></thead><tbody>
-  ${shown.map(b=>`<tr data-act="k-edit" data-id="${esc(b.id)}" tabindex="0"><td class="num">${bNr(b)}</td><td>${fmtDate(b.datum)}</td><td>${esc(b.text||b.kategorie||"")}${b.text&&b.kategorie?`<div class="sub">${esc(b.kategorie)}</div>`:""}</td><td>${b.zahlung==="bar"?"bar":"Bank"}</td><td class="num">${b.art==="einnahme"?eur(num(b.betrag)):""}</td><td class="num">${b.art==="ausgabe"?eur(num(b.betrag)):""}</td><td class="num">${b.zahlung==="bar"?eur(lauf.get(b.id)):""}</td><td>${(b.dateien||[]).length?`📎 ${(b.dateien||[]).length}`:b.rechnungId?`<span class="chip mut">${esc(docById(b.rechnungId)?.nr||"Rechnung")}</span>`:b.art==="ausgabe"&&!num(b.betrag)?`<span class="chip mut">0 €</span>`:b.art==="ausgabe"?`<span class="chip warn">fehlt</span>`:""}</td></tr>`).join("")}
+  ${shown.map(b=>`<tr data-act="k-edit" data-id="${esc(b.id)}" tabindex="0"><td class="num">${bNr(b)}</td><td>${fmtDate(b.datum)}</td><td>${esc(b.text||b.kategorie||"")}${b.text&&b.kategorie?`<div class="sub">${esc(b.kategorie)}</div>`:""}</td><td>${b.zahlung==="bar"?"bar":"Bank"}${b.zahlung==="bar"&&b.kasse?`<div class="sub">${esc(kasseName(b.kasse))}</div>`:""}</td><td class="num">${b.art==="einnahme"?eur(num(b.betrag)):""}</td><td class="num">${b.art==="ausgabe"?eur(num(b.betrag)):""}</td><td class="num">${b.zahlung==="bar"?eur(lauf.get(b.id)):""}</td><td>${(b.dateien||[]).length?`📎 ${(b.dateien||[]).length}`:b.rechnungId?`<span class="chip mut">${esc(docById(b.rechnungId)?.nr||"Rechnung")}</span>`:b.art==="ausgabe"&&!num(b.betrag)?`<span class="chip mut">0 €</span>`:b.art==="ausgabe"?`<span class="chip warn">fehlt</span>`:""}</td></tr>`).join("")}
   </tbody></table></div>`:`<div class="empty"><p>${list.length?"Keine Buchungen für diesen Filter.":`Noch keine Buchungen in ${SZ()}. Trage jede Einnahme und Ausgabe ein und hänge die Rechnung als Foto oder PDF an. Bezahlte Rechnungen aus „Verkauf“ landen automatisch hier.`}</p>${list.length?"":`<button class="btn primary" data-act="k-new">+ Erste Buchung</button>`}</div>`}`;
 }
 function viewAblage(){
@@ -2518,6 +2543,42 @@ async function addFiles(files){
 const fileCtx = rec => ({dateien:[...(rec.dateien||[])], newUploads:[], uploading:0});
 const removedFiles = (rec, ctx) => (rec.dateien||[]).map(f=>f.id).filter(id=>!ctx.dateien.some(f=>f.id===id));
 
+function bankModal(){
+  const c=bankCfg()||{};
+  openModal(`<div class="row"><h2>Kontostand Bank</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Trag den Kontostand laut Bank-App ein. Ab dann rechnet die Stockkarte alle Bank-Buchungen nach diesem Tag dazu bzw. ab und zeigt den Stand überall an, wo du „Bank“ bzw. „Überweisung“ wählst.</p>
+    <div class="fields">
+      ${F("Kontostand (€)",inp("bbetrag",c.betrag!=null&&c.betrag!==""?fmtEin(c.betrag):"",'inputmode="decimal" placeholder="z. B. 1.250,00"'))}
+      ${F("Stand vom",`<input type="date" name="bdatum" value="${esc(c.datum||todayISO())}">`+`<span class="hint">Buchungen an diesem Tag sind im Betrag schon enthalten.</span>`)}
+    </div>
+    ${bankStand()!=null?`<p class="sub" style="margin:0">Aktuell gerechnet: <b>${eur(bankStand())}</b></p>`:""}
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"bank", rec:c});
+}
+function kassenModal(){
+  const al=aussenLager();
+  if(!al.length){ toast("Lege zuerst unter „Lager“ ein weiteres Lager an."); return; }
+  openModal(`<div class="row"><h2>Kassen</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Jedes Lager kann eine eigene Kasse haben. Bar bezahlte Rechnungen und Bestellungen aus diesem Lager (auch von Verkäufern) kommen dann in diese Kasse statt in die Hauptkasse. Mit „Umbuchen“ bringst du das Geld in die Hauptkasse. Das Wechselgeld bleibt in der Lagerkasse.</p>
+    ${al.map(l=>`<div class="field full"><label class="gerl"><input type="checkbox" name="k:${esc(l.id)}" ${l.kasse?"checked":""}> <b>${esc(l.name)}</b>: eigene Kasse${l.kasse?` (Stand ${eur(kasseStand(l.id))})`:""}</label>
+      <div class="fields">${F("Wechselgeld (€)",inp("w:"+l.id,l.wechsel?fmtEin(l.wechsel):"",'inputmode="decimal" placeholder="z. B. 50,00"'))}</div></div>`).join("")}
+    <label class="gerl"><input type="checkbox" name="wgeben" checked> Wechselgeld für neue Kassen jetzt aus der Hauptkasse übergeben (als Umbuchung)</label>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"kassen", rec:{}});
+}
+function umbModal(){
+  const ks=[["",`Hauptkasse`],...kassenLager().map(l=>[l.id,kasseName(l.id)])];
+  const abs = id => { const l=kassenLager().find(x=>x.id===id); return l ? Math.max(0, r2(kasseStand(l.id) - (num(l.wechsel)||0))) : 0; };
+  const von = kassenLager().find(l=>abs(l.id)>0)?.id || kassenLager()[0]?.id || "";
+  const sel=(n,v)=>`<select name="${n}" id="f-${n}">${ks.map(([k,t])=>`<option value="${esc(k)}" ${k===v?"selected":""}>${esc(t)}</option>`).join("")}</select>`;
+  openModal(`<div class="row"><h2>Umbuchen</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
+    <p class="sub" style="margin:0">Geld zwischen den Kassen verschieben, z. B. die Einnahmen aus Untertor in die Hauptkasse. Ist weder Einnahme noch Ausgabe.</p>
+    <div class="fields">
+      ${F("Von",sel("uvon",von))}${F("Nach",sel("unach",""))}
+      ${F("Betrag (€)",inp("ubetrag",von?fmtEin(abs(von)):"",'inputmode="decimal" required')+`<span class="hint" id="umb-hint">${von?`Vorschlag: alles außer dem Wechselgeld.`:""}</span>`)}
+      ${F("Datum",`<input type="date" name="udatum" value="${todayISO()}">`)}
+      ${F("Text",inp("utext","",'placeholder="optional, z. B. Abrechnung Dezember"'),"full")}
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Umbuchen</button></div>`,{kind:"umbuchen", rec:{}, abs});
+}
 function buchungModal(b, keep){
   const isNew=!b.id; const art=b.art||"ausgabe"; const kats = art==="einnahme"?EIN_KAT:AUS_KAT;
   const doc = b.rechnungId ? docById(b.rechnungId) : null;
@@ -2527,7 +2588,8 @@ function buchungModal(b, keep){
       ${F("Datum",`<input type="date" name="datum" id="f-datum" value="${esc(b.datum||todayISO())}" required>`)}
       ${F("Betrag (brutto, €)",inp("betrag",b.betrag!=null&&b.betrag!==""?fmtEin(b.betrag):"",'inputmode="decimal" placeholder="0,00" required'))}
       ${F("Kategorie",`<select name="kategorie" id="f-kategorie">${opts(kats.includes(b.kategorie)||!b.kategorie?kats:[...kats,b.kategorie], b.kategorie||kats[0], false)}</select>`)}
-      ${F("Zahlung",seg("zahlung",[["bar","bar"],["bank","Bank / Karte"]],b.zahlung||"bar"))}
+      ${F("Zahlung",seg("zahlung",[["bar","bar"],["bank","Bank / Karte"]],b.zahlung||"bar")+bankHint())}
+      ${kassenLager().length?F("Kasse",`<select name="kasse">${[["",`Hauptkasse`],...kassenLager().map(l=>[l.id,kasseName(l.id)])].map(([v,t])=>`<option value="${esc(v)}" ${(b.kasse||"")===v?"selected":""}>${esc(t)}</option>`).join("")}</select>`,"kassefeld"):""}
       ${F("Text",inp("text",b.text,'placeholder="z. B. 200 Gläser 500 g, Imkereibedarf Huber"'),"full")}
       ${ustAn()?F("USt-Satz",`<select name="ust">${opts(["0","10","13","20"],String(b.ust??(art==="einnahme"?"10":"20")),false)}</select>`):""}
       ${doc?F("Gehört zu",`<button type="button" class="btn" data-act="v-open" data-id="${esc(doc.id)}">${esc(DOC_NAME[doc.typ]+" "+doc.nr)}</button>`,"full"):""}
@@ -2912,7 +2974,7 @@ function docModal(d){
     <div class="fields">
       ${F("Text auf dem Beleg",`<textarea name="notiz" placeholder="z. B. Vielen Dank für Ihren Einkauf!">${esc(d.notiz||"")}</textarea>`,"full")}
       ${R&&VK?F("Zahlung",seg("zahlung",[["bar","bar bezahlt"],["bank","per Überweisung"]],d.zahlung||"bar"),"full"):""}
-      ${R&&!VK?F("Bezahlt",`<label style="display:flex;gap:8px;align-items:center;font-size:.9rem"><input type="checkbox" name="bez" value="ja" ${d.bezahlt?"checked":""}> bezahlt am</label><div id="bez-slot" class="row" style="${d.bezahlt?"":"display:none"}"><input type="date" name="bezahlt" value="${esc(d.bezahlt||todayISO())}" style="width:auto">${seg("zahlung",[["bar","bar"],["bank","Bank"]],d.zahlung||"bar")}</div><span class="hint">Bezahlt landet die Rechnung als Einnahme im Kassabuch.</span>`,"full"):""}
+      ${R&&!VK?F("Bezahlt",`<label style="display:flex;gap:8px;align-items:center;font-size:.9rem"><input type="checkbox" name="bez" value="ja" ${d.bezahlt?"checked":""}> bezahlt am</label><div id="bez-slot" class="row" style="${d.bezahlt?"":"display:none"}"><input type="date" name="bezahlt" value="${esc(d.bezahlt||todayISO())}" style="width:auto">${seg("zahlung",[["bar","bar"],["bank","Bank"]],d.zahlung||"bar")}</div>${bankHint()}<span class="hint">Bezahlt landet die Rechnung als Einnahme im Kassabuch${kassenLager().length?", bar von einem Lager mit eigener Kasse in dieser Kasse":""}.</span>`,"full"):""}
     </div>
     <div id="confirm-slot"></div>
     <div class="row">
@@ -3054,6 +3116,7 @@ async function syncBuchung(doc){
     const kat = b?.kategorie || ((doc.positionen||[]).some(p=>/königin/i.test(p.text||""))?"Königinnen":"Honigverkauf");
     const body = {...(b||{}), art:"einnahme", datum:doc.bezahlt, betrag:s.brutto, zahlung:doc.zahlung==="bank"?"bank":"bar", text:`${doc.nr} · ${doc.kunde?.name||"Barverkauf"}${doc.verkaeufer?" ("+doc.verkaeufer+")":""}`, kategorie:kat, rechnungId:doc.id, ust:s.steuer[0]?.satz ?? 0, dateien:b?.dateien||[]};
     if(!b) body.id="b-"+doc.id;
+    const ka = body.zahlung==="bar" ? kasseVon(doc.lagerId) : ""; if(ka) body.kasse=ka; else delete body.kasse;
     if(!b || String(b.datum).slice(0,4)!==String(doc.bezahlt).slice(0,4)) body.nr=nextBNr(doc.bezahlt);
     await store.save("buchungen", body);
   } else if(b) await store.remove("buchungen", b.id);
@@ -3105,8 +3168,14 @@ function bizClick(act, id, t){
     case "k-new": buchungModal({}); return true;
     case "k-edit": { const b=state.buchungen.find(x=>x.id===id); if(b) buchungModal({...b}); return true; }
     case "k-anfang": anfangModal(); return true;
+    case "k-bank": bankModal(); return true;
+    case "k-kassen": kassenModal(); return true;
+    case "k-umb": umbModal(); return true;
+    case "k-umb-del": { const u=umbListe().find(x=>x.id===id); if(!u) return true;
+      if(!confirm(`Umbuchung ${kasseName(u.von)} → ${kasseName(u.nach)} über ${eur(num(u.betrag))} löschen?`)) return true;
+      busy(async()=>{ await store.save("einstellungen",{...kassenCfg(), id:"kassen", umb:umbListe().filter(x=>x.id!==id)}); toast("Umbuchung gelöscht"); }); return true; }
     case "k-csv": { const {list,lauf}=kassaSummen();
-      saveCsv(`kassabuch-${SZ()}.csv`,[["Nr","Datum","Art","Kategorie","Text","Zahlung","Einnahme","Ausgabe","USt %","Kassastand bar","Belege"],["","01.01."+SZ(),"Anfangsbestand","","","bar","","","",fmtNum(kassaAnfang(SZ()),2),""],...list.map(b=>[bNr(b),fmtDate(b.datum),b.art==="einnahme"?"Einnahme":"Ausgabe",b.kategorie,b.text,b.zahlung==="bar"?"bar":"Bank",b.art==="einnahme"?fmtNum(num(b.betrag),2):"",b.art==="ausgabe"?fmtNum(num(b.betrag),2):"",b.ust??"",b.zahlung==="bar"?fmtNum(lauf.get(b.id),2):"",[...(b.dateien||[]).map(f=>f.name), b.rechnungId?docById(b.rechnungId)?.nr:""].filter(Boolean).join("; ")]),["","31.12."+SZ(),"Endstand (Übertrag "+(+SZ()+1)+")","","","bar","","","",fmtNum(kassaEnde(SZ()),2),""]]); return true; }
+      saveCsv(`kassabuch-${SZ()}.csv`,[["Nr","Datum","Art","Kategorie","Text","Zahlung","Einnahme","Ausgabe","USt %","Kassastand bar","Belege"],["","01.01."+SZ(),"Anfangsbestand","","","bar","","","",fmtNum(kassaAnfang(SZ()),2),""],...list.map(b=>[bNr(b),fmtDate(b.datum),b.art==="einnahme"?"Einnahme":"Ausgabe",b.kategorie,b.text,b.zahlung==="bar"?(b.kasse?"bar ("+kasseName(b.kasse)+")":"bar"):"Bank",b.art==="einnahme"?fmtNum(num(b.betrag),2):"",b.art==="ausgabe"?fmtNum(num(b.betrag),2):"",b.ust??"",b.zahlung==="bar"?fmtNum(lauf.get(b.id),2):"",[...(b.dateien||[]).map(f=>f.name), b.rechnungId?docById(b.rechnungId)?.nr:""].filter(Boolean).join("; ")]),["","31.12."+SZ(),"Endstand (Übertrag "+(+SZ()+1)+")","","","bar","","","",fmtNum(kassaEnde(SZ()),2),""]]); return true; }
     case "k-jahr-csv": { const y=SZ(), j=jahresDaten(y); const rows=[["Jahresübersicht "+y,""],["",""],["Kassa (bar)",""],["Anfangsbestand 01.01."+y,fmtNum(j.anfang,2)],["Bareinnahmen",fmtNum(j.sum.einnahme.bar,2)],["Barausgaben",fmtNum(j.sum.ausgabe.bar,2)],["Endstand 31.12."+y,fmtNum(j.ende,2)],["",""],["Einnahmen gesamt",fmtNum(j.ein,2)],["Ausgaben gesamt",fmtNum(j.aus,2)],["Überschuss / Verlust",fmtNum(j.ein-j.aus,2)]];
       if(ustAn()) rows.push(["USt aus Einnahmen",fmtNum(j.ustE,2)],["Vorsteuer aus Ausgaben",fmtNum(j.ustA,2)]);
       rows.push(["",""],["Einnahmen nach Kategorie",""],...Object.entries(j.kat.einnahme).map(([k,v])=>[k,fmtNum(v,2)]),["",""],["Ausgaben nach Kategorie",""],...Object.entries(j.kat.ausgabe).map(([k,v])=>[k,fmtNum(v,2)]));
@@ -3171,6 +3240,7 @@ function bizChange(ev){
   if((t.name==="von"&&c?.kind==="umbuch") || (t.name==="lagerId"&&c?.kind==="eigen")){ egNeuBestand(); return; }
   if(t.name==="kauf"){ $("#kauf-slot").style.display=t.checked?"grid":"none"; return; }
   if(t.name==="bez"){ $("#bez-slot").style.display=t.checked?"flex":"none"; return; }
+  if(t.name==="uvon" && modalCtx?.kind==="umbuchen"){ const i=$("#f-ubetrag"); if(i) i.value = t.value ? fmtEin(modalCtx.abs(t.value)) : ""; return; }
   if(t.id==="f-kundeId"){ $("#einmal-slot").style.display=t.value?"none":"grid"; return; }
   if(t.classList.contains("f-beleg")){ const files=[...t.files]; t.value=""; addFiles(files); return; }
   if(t.id==="f-logo"){ const f=t.files[0]; t.value=""; if(f) logoLaden(f); return; }
@@ -3189,6 +3259,7 @@ function bizSubmit(ctx, d, ev){
     if(!d.datum){ toast("Bitte ein Datum wählen."); return true; }
     if(ctx.uploading){ toast("Dateien werden noch gespeichert …"); return true; }
     const body={...rec, art:d.art||"ausgabe", datum:d.datum, betrag:r2(betrag), kategorie:d.kategorie||"", zahlung:d.zahlung||"bar", text:d.text||"", dateien:[...ctx.dateien]};
+    if(body.zahlung==="bar" && kasseVon(d.kasse)) body.kasse=d.kasse; else delete body.kasse;
     if(ustAn()) body.ust=+(d.ust||0);
     if(!rec.nr || String(rec.datum).slice(0,4)!==d.datum.slice(0,4)) body.nr=nextBNr(d.datum);
     const weg=removedFiles(rec,ctx); closeModal(false);
@@ -3205,6 +3276,26 @@ function bizSubmit(ctx, d, ev){
     busy(async()=>{ await store.save("ablage",body); if(weg.length) dropFotos(weg); state.tab="kassa"; state.kSub="ablage"; render(); toast("Dokument abgelegt"); });
     return true;
   }
+  if(kind==="bank"){ const v=d.bbetrag!=null&&d.bbetrag!==""?num(d.bbetrag):null; if(d.bbetrag && v==null){ toast("Bitte einen gültigen Betrag eingeben."); return true; }
+    const f=firma(); closeModal(false);
+    busy(async()=>{ const n={...f, id:"firma"}; if(v==null) delete n.bank; else n.bank={betrag:r2(v), datum:d.bdatum||todayISO()}; await store.save("einstellungen",n); toast(v==null?"Kontostand entfernt":`Kontostand gespeichert: ${eur(bankStand())}`); }); return true; }
+  if(kind==="kassen"){
+    const rec=state.einstellungen.find(x=>x.id==="lager")||{id:"lager"}; const neuW=[];
+    for(const l of aussenLager()){ const w=d["w:"+l.id]?num(d["w:"+l.id]):0; if(w==null||w<0){ toast(`Bitte ein gültiges Wechselgeld für ${l.name} eingeben.`); return true; } }
+    const liste=(rec.liste||[]).map(l=>{ if(l.id===HAUPT) return l; const an=!!d["k:"+l.id]; const w=r2(num(d["w:"+l.id])||0);
+      if(!an && l.kasse && Math.abs(kasseStand(l.id))>0.004 && !confirm(`In der Kasse ${l.name} sind noch ${eur(kasseStand(l.id))}. Wenn du sie auflöst, zählt das Geld zur Hauptkasse. Trotzdem auflösen?`)) return l;
+      if(an && !l.kasse && w>0 && d.wgeben) neuW.push([l.id,w]);
+      const n={...l, kasse:an}; if(w) n.wechsel=w; else delete n.wechsel; if(!an) delete n.kasse; return n; });
+    closeModal(false);
+    busy(async()=>{ await store.save("einstellungen",{...rec, liste});
+      if(neuW.length) await store.save("einstellungen",{...kassenCfg(), id:"kassen", umb:[...umbListe(), ...neuW.map(([id,w])=>({id:uid(), datum:todayISO(), von:"", nach:id, betrag:w, text:"Wechselgeld"}))]});
+      toast("Kassen gespeichert"); }); return true; }
+  if(kind==="umbuchen"){
+    const b=num(d.ubetrag), von=d.uvon||"", nach=d.unach||"";
+    if(von===nach){ toast("Bitte zwei verschiedene Kassen wählen."); return true; }
+    if(b==null || b<=0){ toast("Bitte einen Betrag eingeben."); $("#f-ubetrag").focus(); return true; }
+    closeModal(false);
+    busy(async()=>{ await store.save("einstellungen",{...kassenCfg(), id:"kassen", umb:[...umbListe(), {id:uid(), datum:d.udatum||todayISO(), von, nach, betrag:r2(b), text:d.utext||""}]}); toast(`${eur(b)} von ${kasseName(von)} in ${kasseName(nach)} umgebucht`); }); return true; }
   if(kind==="kanfang"){ const v=num(d.anfang); const f=firma(); const ka={...(f.kassaAnfang||{})}; if(v==null) delete ka[SZ()]; else ka[SZ()]=r2(v); closeModal(false);
     busy(async()=>{ await store.save("einstellungen",{...f, id:"firma", kassaAnfang:ka}); toast(v==null?"Anfangsbestand wird automatisch übernommen":"Anfangsbestand gespeichert"); }); return true; }
   if(kind==="artikel"){
@@ -3376,7 +3467,7 @@ const VKA = {
   meta(){ try{ return JSON.parse(localStorage.getItem("stockkarte-vk-admin")||"{}"); }catch(e){ return {}; } },
   upd(fn){ const m=this.meta(); fn(m); try{ localStorage.setItem("stockkarte-vk-admin", JSON.stringify(m)); }catch(e){} },
   aktiv(){ const c=vkCfg(); return !!(c.url && c.admin); },
-  katalog(){ const f={...firma()}; delete f.kassaAnfang; delete f.geaendert; delete f.id;
+  katalog(){ const f={...firma()}; delete f.kassaAnfang; delete f.bank; delete f.geaendert; delete f.id;
     return {artikel: sortArtikel().filter(a=>!a.aus).map(a=>({id:a.id, name:a.name, nr:a.nr||"", einheit:a.einheit||"", preis:num(a.preis), ust:a.ust??10})), firma:f,
       verkaeufer:(vkCfg().verkaeufer||[]).map(v=>({id:v.id, name:v.name, kz:v.kz, key:v.key, aktiv:v.aktiv!==false})),
       lager: aussenLager().map(l=>({id:l.id, name:l.name})), meldung: vkMail(), app: Sync.redirectUri(),
@@ -3763,7 +3854,7 @@ function hrBlock(b){
   const titel=b?"Bestellungen":"Geschenke";
   if(!list.length && !frei.length) return `<section class="panel"><h3 style="margin:0">${titel}</h3><p class="sub" style="margin:0">Keine offenen ${titel}.</p></section>`;
   return `<section class="panel"><div class="row"><h3 style="margin:0">${titel}</h3><span class="sub">${gListe(b).filter(g=>!g.erledigt&&!g.bereit).length} herzurichten${(()=>{ const n=gListe(b).filter(g=>!g.erledigt&&g.bereit).length; return n?` · ${n} abholbereit`:""; })()}</span><span class="spacer"></span>${list.length?`<span class="chip ${fertig===list.length?"ok":"mut"}">${fertig} von ${list.length} hergerichtet</span>`:""}</div>
-    ${list.length?`<div class="hrlist">${list.map(o=>{ const ok=hrFertig(b,o), teil=hrHat(b,o); const lb=o.art==="artikel"?bestand(o.key.slice(2)):null;
+    ${list.length?`<div class="hrlist">${list.map(o=>{ const ok=hrFertig(b,o), teil=hrHat(b,o); const lb=o.art==="artikel"?bestand(o.key.slice(2), !b&&mehrLager()?HAUPT:undefined):null;
       return `<label class="hritem${ok?" done":""}"><input type="checkbox" name="hr" value="${esc(k+"|"+o.key)}" ${ok?"checked":""}>
         <span class="hrn">${fmtNum(o.n,2)} ×</span>
         <span class="hrb"><b>${esc(o.name)}</b>${o.art==="verp"?` <span class="chip serie">Verpackung</span>`:""}${o.bis?` <span class="chip ${o.bis<heute?"bad":"warn"}">bis ${fmtDate(o.bis).slice(0,6)}</span>`:""}
@@ -3817,7 +3908,7 @@ function gaFeld(liste, B){
 function gaLesen(){ return [...document.querySelectorAll("#ga-rows .garow")].map(r=>{ const id=r.dataset.id; const a=artikelById(id); return {id, name:a?.name||r.querySelector(".ganame").textContent, menge:num(r.querySelector("input").value)||0}; }).filter(x=>x.menge>0); }
 function gZeile(g, heute){
   const spaet = !g.erledigt && g.bis && g.bis<heute;
-  const info=[g.von?"aufgenommen von "+esc(g.von):"", g.tel?esc(g.tel):"", g.bereit&&!g.erledigt?"abholbereit seit "+fmtDate(g.bereit)+(g.bereitVon?" von "+esc(g.bereitVon):""):"", g.erledigt?"erledigt "+fmtDate(g.erledigt)+(g.erledigtVon?" von "+esc(g.erledigtVon):""):""].filter(Boolean).join(" · ");
+  const info=[g.von?"aufgenommen von "+esc(g.von):"", g.tel?esc(g.tel):"", g.typ==="bestellung"&&mehrLager()&&(g.lagerId||g.bez?.lagerId)?"aus "+esc(lagerName(g.lagerId||g.bez?.lagerId)):"", g.bereit&&!g.erledigt?"abholbereit seit "+fmtDate(g.bereit)+(g.bereitVon?" von "+esc(g.bereitVon):""):"", g.erledigt?"erledigt "+fmtDate(g.erledigt)+(g.erledigtVon?" von "+esc(g.erledigtVon):""):""].filter(Boolean).join(" · ");
   return `<div class="gitem${g.erledigt?" done":""}">
     ${(()=>{ const t = g.erledigt ? "Wieder auf abholbereit setzen" : g.bereit ? "Abgeholt: erledigt und abrechnen" : "Als abholbereit markieren (fertig hergerichtet)";
       return `<button class="gcheck${!g.erledigt&&g.bereit?" bereit":""}" data-act="g-tick" data-id="${esc(g.id)}" aria-pressed="${g.erledigt?"true":g.bereit?"mixed":"false"}" aria-label="${t}" title="${t}">${g.erledigt?"✓":g.bereit?"📦":""}</button>`; })()}
@@ -3847,6 +3938,7 @@ function gModal(g){
     <div class="fields">
       ${F(B?"Kunde":"Name",inp("name",g.name,'required placeholder="Wer hat bestellt?" autocomplete="off"'))}
       ${B?`<input type="hidden" name="menge" value="1">`:F("Menge",inp("menge",g.menge!=null?fmtNum(num(g.menge),2):"1",'inputmode="decimal" required'))}
+      ${B&&mehrLager()?F("Aus Lager",lagerSelect("glager", gLager(g))+`<span class="hint">Von hier wird beim Abrechnen abgebucht${VK?"":", bar bezahlt kommt das Geld in die Kasse dieses Lagers (falls es eine hat)"}.</span>`):""}
       ${vorl.length?F("Vorlage übernehmen",`<div class="gvorl">${vorl.map((v,i)=>`<button type="button" class="btn" data-act="g-vorl" data-id="${i}">${esc(v.label.slice(0,70))}${v.verp?" · "+esc(v.verp):""}</button>`).join("")}</div>`,"full"):""}
       ${F(B?"Bestellte Artikel":"Artikel im Set",gaFeld(Array.isArray(g.artikel)?g.artikel:[], B),"full")}
       ${F("Weiteres / Hinweise",`<textarea id="f-konfig" name="konfig" rows="2" placeholder="${B?"z. B. Lieferadresse, bezahlt im Voraus, anrufen vor Lieferung":"z. B. Bienenwachskerze, Schleife gold, Kärtchen „Alles Gute“"}">${esc(g.konfig||"")}</textarea>`,"full")}
@@ -3860,14 +3952,15 @@ function gModal(g){
         ${F(B?"Bezahlt ohne Rechnung":"Bezahlt",`<label class="gerl"><input type="checkbox" name="bbez" value="1" ${an?"checked":""}> bezahlt, ins Kassabuch${VK?" (beim Imker)":""} und vom Lager abbuchen</label><span class="hint">${B?"Nur ankreuzen, wenn du keine Rechnung erstellst. Mit Rechnung bucht die Rechnung.":"Nicht ankreuzen, wenn du dafür eine Rechnung schreibst."}</span>`,"full")}
         <div id="bez-best2" class="fields full" style="grid-column:1/-1;${an?"":"display:none"}">
           ${F("Betrag (€)",inp("bbetrag",g.bez?fmtEin(g.bez.betrag):"",`inputmode="decimal" placeholder="${fmtEin(soll)}"`)+`<span class="hint">Leer lassen = ${B?"Summe laut Preisliste":"Gesamtpreis"}: <b id="bpreis">${eur(soll)}</b></span>`)}
-          ${F("Zahlung",seg("bzahlung",[["bar","bar"],["bank","Bank / Karte"]],g.bez?.zahlung||"bar"))}
+          ${F("Zahlung",seg("bzahlung",[["bar","bar"],["bank","Bank / Karte"]],g.bez?.zahlung||"bar")+bankHint())}
           ${F("Bezahlt am",`<input type="date" name="bdatum" value="${esc(g.bez?.datum||todayISO())}">`)}
-          ${mehrLager()?F("Aus Lager",lagerSelect("blager",g.bez?.lagerId||letztesLager())):""}
         </div></div>`; })()}
     </div>
     <div id="confirm-slot"></div>
     <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="g-ask-del">Löschen</button>`:""}${B&&!isNew&&(!VK||!VKS.gesperrt)?`<button class="btn" type="button" data-act="g-rech">Rechnung erstellen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"geschenk", rec:g, vorl});
 }
+// Lager eines Geschenks/einer Bestellung (ältere Einträge: Lager aus der Abrechnung)
+const gLager = g => { const l=lagerListe(); const v=g.lagerId||g.bez?.lagerId; return l.some(x=>x.id===v) ? v : letztesLager(); };
 const gPreis = liste => r2(liste.reduce((s,x)=>s+(num(x.menge)||0)*(num(artikelById(x.id)?.preis)||0),0));
 // Geschenk-Preis: Artikel laut Preisliste + Verpackung = Preis je Set (überschreibbar), × Menge = Gesamt
 const verpPreis = v => v ? (num(firma().verpPreise?.[v])||0) : 0;
@@ -3901,12 +3994,14 @@ async function bestVerbuche(g){
   const B=g.typ==="bestellung", sets=B?1:(num(g.menge)||1);
   const text = B ? `Bestellung ${g.name}${wer}: ${gArtText(g)||g.konfig||""}` : (()=>{ const inh=[gArtText(g), g.verp].filter(Boolean).join(", ")||g.konfig||""; return `Geschenk ${g.name}${wer}: ${sets!==1?`${fmtNum(sets,2)} Sets (${inh})`:inh}`; })();
   const soll={art:"einnahme", datum, betrag:r2(num(z.betrag)||0), zahlung:z.zahlung==="bank"?"bank":"bar", text, kategorie:b?.kategorie||"Honigverkauf", bestId:g.id};
-  if(!b || Object.keys(soll).some(k=>b[k]!==soll[k])){
+  const ka = soll.zahlung==="bar" && B ? kasseVon(z.lagerId) : "";   // Geschenke: Hauptkasse
+  if(!b || Object.keys(soll).some(k=>b[k]!==soll[k]) || (b.kasse||"")!==ka){
     const body={...(b||{}), ...soll, id:bid, dateien:b?.dateien||[], ust:b?.ust??(num(artikelById(g.artikel?.[0]?.id)?.ust)??0)};
+    if(ka) body.kasse=ka; else delete body.kasse;
     if(!b || String(b.datum).slice(0,4)!==String(datum).slice(0,4)) body.nr=nextBNr(datum);
     await store.save("buchungen", body);
   }
-  const lid=z.lagerId&&z.lagerId!==HAUPT?z.lagerId:undefined;
+  const lid=B&&z.lagerId&&z.lagerId!==HAUPT?z.lagerId:undefined;   // Geschenke immer aus dem Hauptlager
   const sollL=(g.artikel||[]).filter(x=>artikelById(x.id) && num(x.menge)>0).map(x=>({artikelId:x.id, menge:-r2(num(x.menge)*sets)}));
   const sig=a=>a.map(x=>x.artikelId+":"+x.menge).sort().join("|")+"|"+datum+"|"+(lid||"");
   const ist=lbs.map(m=>({artikelId:m.artikelId, menge:num(m.menge)})); const istSig=sig(ist).replace(/\|[^|]*\|[^|]*$/,"")+"|"+(lbs[0]?.datum||"")+"|"+(lbs[0]?.lagerId||"");
@@ -3941,8 +4036,9 @@ function gSubmit(ctx, d){
   if(d.erledigt && !r.erledigt) g.erledigtVon=wer; if(!d.erledigt) delete g.erledigtVon;
   if(d.bereit || d.erledigt){ g.bereit=r.bereit||todayISO(); if(!r.bereit) g.bereitVon=wer; } else { g.bereit=null; delete g.bereitVon; }
   if(g.typ==="bestellung") delete g.verp;
+  if(g.typ==="bestellung" && mehrLager() && d.glager){ g.lagerId=d.glager; merkeLager(d.glager); } else delete g.lagerId;   // Geschenke immer aus dem Hauptlager
   { if(d.erledigt && d.bbez){ const betrag = d.bbetrag ? num(d.bbetrag) : g.typ==="bestellung" ? gPreis(artikel) : gGesamt(g); if(betrag==null || betrag<0){ toast("Bitte einen gültigen Betrag eingeben."); return true; }
-      g.bez={datum:d.bdatum||todayISO(), zahlung:d.bzahlung||"bar", betrag:r2(betrag), ...(mehrLager()&&d.blager?{lagerId:d.blager}:{})}; if(VK&&d.blager) merkeLager(d.blager); }
+      g.bez={datum:d.bdatum||todayISO(), zahlung:d.bzahlung||"bar", betrag:r2(betrag), ...(g.typ==="bestellung"&&mehrLager()&&d.glager?{lagerId:d.glager}:{})}; }
     else delete g.bez; }
   closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":g.typ==="bestellung"?"Bestellung angelegt":"Geschenk-Bestellung angelegt"); });
   return true;

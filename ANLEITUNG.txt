@@ -436,3 +436,38 @@ NEU-MARKIERUNG IN DER STOCKKARTE
   Die Markierung verschwindet, wenn du den Eintrag öffnest, abhakst oder
   auf das ✓ im „NEU“ tippst. „Alle gelesen“ entfernt alle auf einmal.
   Die Markierungen gelten auf allen deinen Geräten.
+
+
+KONTOSTAND BANK
+---------------
+„Kassabuch“ → „Kontostand Bank“: den Kontostand laut Bank-App und das
+Datum eintragen. Ab dann rechnet die Stockkarte alle Bank-Buchungen nach
+diesem Tag mit. Der aktuelle Stand steht oben im Kassabuch und erscheint
+überall, wo du „Bank“ wählst (Buchung, Rechnung „bezahlt“, Bestellung bzw.
+Geschenk abrechnen). Weicht er einmal ab, einfach neu eintragen.
+Die Verkäufer sehen den Kontostand nicht.
+
+
+KASSEN JE LAGER
+---------------
+„Kassabuch“ → „Kassen“: Für jedes weitere Lager (z. B. Untertor) kannst du
+„eigene Kasse“ ankreuzen und das Wechselgeld eintragen. Beim Anlegen wird
+das Wechselgeld aus der Hauptkasse in die Lagerkasse umgebucht (abwählbar).
+  • Bar bezahlte Rechnungen und Bestellungen aus diesem Lager, auch von
+    Verkäufern, kommen in diese Kasse. Im Kassabuch steht dann bei der
+    Zahlung „bar · Kasse Untertor“. Bei einer Buchung von Hand kannst du die
+    Kasse auswählen.
+  • Oben im Kassabuch stehen Hauptkasse und Lagerkassen mit ihrem Stand,
+    dazu „abzuschöpfen“: alles über dem Wechselgeld.
+  • „Umbuchen“ bringt Geld von einer Kasse in eine andere. Vorgeschlagen
+    wird alles außer dem Wechselgeld. Umbuchungen sind weder Einnahme noch
+    Ausgabe, der Kassastand (bar, alle Kassen) bleibt gleich. Mit ✕ lässt
+    sich eine Umbuchung wieder löschen.
+  • Geschenke werden immer aus dem Hauptlager abgebucht, ihr Geld kommt in
+    die Hauptkasse. Bei Bestellungen wählst du das Lager oben im Fenster.
+
+
+EINGABEFENSTER
+--------------
+Beim Öffnen eines Eingabefensters springt nichts mehr automatisch auf, auch
+nicht die Datumsauswahl. Einfach das Feld antippen, das du brauchst.
