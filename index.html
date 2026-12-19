@@ -2421,7 +2421,8 @@ function kassaAnfang(y){
 function kassaEnde(y){ let k=kassaAnfang(y); for(const b of state.buchungen) if(b.zahlung==="bar" && String(b.datum||"").startsWith(y)) k += (b.art==="einnahme"?1:-1)*(num(b.betrag)||0); return r2(k); }
 const anfangLabel = y => anfangManuell(y) ? `Anfangsbestand ${eur(kassaAnfang(y))}` : (kassaErstesJahr()!=null && +y>kassaErstesJahr()) ? `Übertrag aus ${+y-1}: ${eur(kassaAnfang(y))}` : `Anfangsbestand ${eur(0)}`;
 // Bank-Kontostand: von Hand eingetragen (Betrag + Datum), danach laufen alle Bank-Buchungen mit
-const bankCfg = () => firma().bank || null;
+const bankCfg = () => { const f=firma(); return f.kontostand || (f.bank && typeof f.bank==="object" ? f.bank : null); };
+const bankName = f => typeof f?.bank==="string" ? f.bank : "";
 function bankStand(){ const c=bankCfg(); if(!c || c.betrag==null || c.betrag==="") return null; let k=num(c.betrag)||0;
   for(const b of state.buchungen) if(b.zahlung!=="bar" && (b.datum||"")>(c.datum||"")) k+=(b.art==="einnahme"?1:-1)*(num(b.betrag)||0); return r2(k); }
 const bankHint = () => VK ? "" : `<span class="hint bankhint">${bankStand()==null?"Kontostand Bank noch nicht eingetragen (Kassabuch → „Kontostand Bank“).":`Aktueller Kontostand Bank: <b>${eur(bankStand())}</b>`}</span>`;
@@ -2905,7 +2906,7 @@ function firmaModal(){
       ${F("E-Mail",inp("email",f.email,'type="email"'))}${F("Web",inp("web",f.web))}
       ${F("UID-Nummer",inp("uid",f.uid,'placeholder="ATU…, falls vorhanden"'))}${F("Betriebsnummer (LFBIS)",inp("lfbis",f.lfbis))}
       ${F("IBAN",inp("iban",f.iban,'placeholder="AT.."'))}${F("BIC",inp("bic",f.bic))}
-      ${F("Bank",inp("bank",f.bank))}${F("Zahlungsziel (Tage)",inp("ziel",f.ziel??"14",'inputmode="numeric"'))}
+      ${F("Bank",inp("bank",bankName(f),'placeholder="z. B. Raiffeisenbank"'))}${F("Zahlungsziel (Tage)",inp("ziel",f.ziel??"14",'inputmode="numeric"'))}
       ${F("Umsatzsteuer",seg("ust",[["ohne","ohne USt (Kleinunternehmer)"],["mit","mit USt"]],f.ust||"ohne"),"full")}
       ${F("Hinweis auf jeder Rechnung",`<textarea name="hinweis" placeholder="${esc(KLEIN_TEXT)}">${esc(f.hinweis??"")}</textarea><span class="hint">Leer lassen: bei „ohne USt“ steht automatisch der Kleinunternehmer-Hinweis. Pauschalierte Land- und Forstwirte tragen hier ihren Hinweis ein. Im Zweifel Steuerberater oder Landwirtschaftskammer fragen.</span>`,"full")}
       ${F("Rechnungs-Präfix",inp("preR",f.preR||"R"))}${F("Lieferschein-Präfix",inp("preL",f.preL||"LS"))}
@@ -3088,7 +3089,7 @@ function docPdf(d){
     const hinweis = (f.hinweis||"").trim() || (!ustAn() ? KLEIN_TEXT : "");
     if(hinweis) absatz(hinweis,{gray:.25});
     if(d.bezahlt) absatz(d.zahlung==="bar" ? `Betrag dankend in bar erhalten am ${fmtDate(d.bezahlt)}.` : `Bezahlt am ${fmtDate(d.bezahlt)}. Vielen Dank!`);
-    else if(!d.storniert){ const bis=faellig(d); absatz(`Bitte überweisen Sie den Betrag ${+(d.ziel??f.ziel??14)?`bis ${fmtDate(bis)} `:""}ohne Abzug${f.iban?` auf das Konto IBAN ${f.iban}${f.bic?", BIC "+f.bic:""}${f.bank?" ("+f.bank+")":""}`:""}. Verwendungszweck: ${d.nr}.`); }
+    else if(!d.storniert){ const bis=faellig(d); absatz(`Bitte überweisen Sie den Betrag ${+(d.ziel??f.ziel??14)?`bis ${fmtDate(bis)} `:""}ohne Abzug${f.iban?` auf das Konto IBAN ${f.iban}${f.bic?", BIC "+f.bic:""}${bankName(f)?" ("+bankName(f)+")":""}`:""}. Verwendungszweck: ${d.nr}.`); }
   }
   if(d.notiz) absatz(d.notiz);
   if(!R){ if(y>fuss-70){ P.page(); y=60; } y=Math.max(y+30, Math.min(fuss-60, y+30)); P.line(L,y,L+200,y,.5); P.line(Rt-200,y,Rt,y,.5); P.text(L,y+11,"Datum",{size:8,gray:.4}); P.text(Rt-200,y+11,"Ware erhalten (Unterschrift)",{size:8,gray:.4}); }
@@ -3278,7 +3279,7 @@ function bizSubmit(ctx, d, ev){
   }
   if(kind==="bank"){ const v=d.bbetrag!=null&&d.bbetrag!==""?num(d.bbetrag):null; if(d.bbetrag && v==null){ toast("Bitte einen gültigen Betrag eingeben."); return true; }
     const f=firma(); closeModal(false);
-    busy(async()=>{ const n={...f, id:"firma"}; if(v==null) delete n.bank; else n.bank={betrag:r2(v), datum:d.bdatum||todayISO()}; await store.save("einstellungen",n); toast(v==null?"Kontostand entfernt":`Kontostand gespeichert: ${eur(bankStand())}`); }); return true; }
+    busy(async()=>{ const n={...f, id:"firma"}; if(typeof n.bank==="object") delete n.bank; if(v==null) delete n.kontostand; else n.kontostand={betrag:r2(v), datum:d.bdatum||todayISO()}; await store.save("einstellungen",n); toast(v==null?"Kontostand entfernt":`Kontostand gespeichert: ${eur(bankStand())}`); }); return true; }
   if(kind==="kassen"){
     const rec=state.einstellungen.find(x=>x.id==="lager")||{id:"lager"}; const neuW=[];
     for(const l of aussenLager()){ const w=d["w:"+l.id]?num(d["w:"+l.id]):0; if(w==null||w<0){ toast(`Bitte ein gültiges Wechselgeld für ${l.name} eingeben.`); return true; } }
@@ -3384,7 +3385,8 @@ function bizSubmit(ctx, d, ev){
   }
   if(kind==="firma"){
     if(!d.name){ toast("Bitte den Namen der Imkerei eingeben."); $("#f-name").focus(); return true; }
-    const body={...firma(), id:"firma"}; for(const k of ["name","inhaber","tel","strasse","plz","ort","email","web","uid","lfbis","iban","bic","bank","ziel","ust","hinweis","preR","preL","fuss"]) body[k]=d[k]||"";
+    const body={...firma(), id:"firma"}; if(!body.kontostand && body.bank && typeof body.bank==="object") body.kontostand=body.bank;
+    for(const k of ["name","inhaber","tel","strasse","plz","ort","email","web","uid","lfbis","iban","bic","bank","ziel","ust","hinweis","preR","preL","fuss"]) body[k]=d[k]||"";
     if(body.iban) body.iban=body.iban.replace(/\s+/g,"").toUpperCase().replace(/(.{4})(?=.)/g,"$1 ");
     if(ctx.logo){ body.logo=ctx.logo.d; body.logoW=ctx.logo.w; body.logoH=ctx.logo.h; } else { delete body.logo; delete body.logoW; delete body.logoH; }
     closeModal(false); busy(async()=>{ await store.save("einstellungen",body); toast("Firmendaten gespeichert"); }); return true;
@@ -3467,7 +3469,7 @@ const VKA = {
   meta(){ try{ return JSON.parse(localStorage.getItem("stockkarte-vk-admin")||"{}"); }catch(e){ return {}; } },
   upd(fn){ const m=this.meta(); fn(m); try{ localStorage.setItem("stockkarte-vk-admin", JSON.stringify(m)); }catch(e){} },
   aktiv(){ const c=vkCfg(); return !!(c.url && c.admin); },
-  katalog(){ const f={...firma()}; delete f.kassaAnfang; delete f.bank; delete f.geaendert; delete f.id;
+  katalog(){ const f={...firma()}; delete f.kassaAnfang; delete f.kontostand; if(typeof f.bank!=="string") delete f.bank; delete f.geaendert; delete f.id;
     return {artikel: sortArtikel().filter(a=>!a.aus).map(a=>({id:a.id, name:a.name, nr:a.nr||"", einheit:a.einheit||"", preis:num(a.preis), ust:a.ust??10})), firma:f,
       verkaeufer:(vkCfg().verkaeufer||[]).map(v=>({id:v.id, name:v.name, kz:v.kz, key:v.key, aktiv:v.aktiv!==false})),
       lager: aussenLager().map(l=>({id:l.id, name:l.name})), meldung: vkMail(), app: Sync.redirectUri(),
