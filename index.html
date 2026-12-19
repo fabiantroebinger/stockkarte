@@ -842,7 +842,7 @@ function viewVarroa(){
     if(!i.last) chips.push(["mut","noch nie gezählt"]);
     return `<tr class="lv-${lvcls}">
       <td><input type="checkbox" name="vsel" value="${esc(i.v.id)}" ${state.vsel.has(i.v.id)?"checked":""} aria-label="${esc(i.v.name)} auswählen"></td>
-      <td><button class="btn ghost" style="padding:0;font-weight:600;color:var(--ink)" data-act="open" data-id="${esc(i.v.id)}">${esc(i.v.name)}</button><div class="sub">${esc(standName(i.v.standId))}</div></td>
+      <td><button class="btn ghost" style="padding:0;font-weight:600;color:var(--ink)" data-act="open" data-id="${esc(i.v.id)}">${esc(i.v.name)}</button><div class="sub">${esc(standName(i.v.standId))}${platzNr(i.v)?` · <b>Platz ${platzNr(i.v)}</b>`:""}</div></td>
       <td class="num"><div class="val">${i.last?fmtNum(i.last.r.v)+" "+esc(i.last.r.unit):"–"}</div>${i.last?`<div class="sub">Schwelle ${fmtNum(i.last.r.thr)}${i.last.r.unit==="Milben/Tag"?" ("+MONATE[parseInt(i.last.e.datum.slice(5,7),10)-1]+")":" %"}</div>`:""}<div class="chips" style="justify-content:flex-end;margin-top:3px">${chips.map(([c,t])=>`<span class="chip ${c}">${esc(t)}</span>`).join("")}</div></td>
       <td>${sparkline(i)}</td>
       <td><span class="trend ${tc}">${trend}</span></td>
