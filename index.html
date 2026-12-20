@@ -970,6 +970,7 @@ let modalCtx=null;
 function closeModal(discard=true){
   if(discard && modalCtx?.newUploads?.length) dropFotos(modalCtx.newUploads);
   $("#modal-root").innerHTML=""; modalCtx=null;
+  setTimeout(()=>window.__updLaden?.(), 300);
 }
 function dropFotos(ids){ if(!store.assets) return; (async()=>{ for(const id of ids){ try{ await store.assets.delete(id); }catch(e){} } })(); }
 
@@ -3518,6 +3519,7 @@ const VKA = {
       if(pend.length){ await gas(c.url, {admin:c.admin, action:"status", updates:pend.map(([id,status])=>({id,status}))});
         this.upd(m=>{ m.pushed ||= {}; for(const [id,s] of pend){ m.pushed[id]=s; if(m.pending?.[id]===s) delete m.pending[id]; } }); }
       const r = await gas(c.url, {admin:c.admin, action:"pull", since:this.meta().since||""});
+      if(r.infos) this.upd(m=>{ m.infos=r.infos; });
       for(const s of r.verkaeufe||[]){ if(!s.id || s.status==="gelöscht") continue;
         if(s.typ==="eigen"){ if(state.buchungen.some(b=>b.id===s.id) || Sync.tombs?.buchungen?.[s.id]) continue; await vkEigenImport(s); neu++; this.again=true; continue; }
         if(docById(s.id) || Sync.tombs?.verkaeufe?.[s.id]) continue; await vkImport(s); neu++; }
@@ -3581,6 +3583,16 @@ async function vkImport(s){
   await syncBuchung(docById(doc.id));
 }
 function vkLink(v){ const c=vkCfg(); return Sync.redirectUri()+"?vk="+b64e(JSON.stringify({u:c.url, k:v.key})); }
+// was das Handy des Verkäufers zuletzt gemeldet hat: App aktuell? Push klappt?
+const kurzZeit = iso => { const d=new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-AT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); };
+function vkHandy(v){
+  const i=(VKA.meta().infos||{})[v.id];
+  if(!i) return `<span class="chip warn" title="Das Handy hat sich mit der neuen Version noch nicht gemeldet. Verkäufer soll die App öffnen bzw. ganz schließen und neu öffnen.">noch keine Meldung</span>`;
+  const alt=(i.v||0)<APP_V; const ch=[];
+  ch.push(`<span class="chip ${alt?"warn":"ok"}" title="App-Version ${i.v}${alt?", aktuell ist "+APP_V:""}">${alt?"App veraltet":"App aktuell"}</span>`);
+  if(vkMail().push){ if(i.err && (!i.ok || (i.errAt||"")>i.ok)) ch.push(`<span class="chip bad" title="${esc(i.err)}">Push-Fehler</span>`); else if(!i.push) ch.push(`<span class="chip warn" title="Das Handy kennt den Push-Kanal noch nicht.">Push fehlt</span>`); else ch.push(`<span class="chip ok">Push ok</span>`); }
+  return `${ch.join(" ")}<div class="sub">zuletzt ${esc(kurzZeit(i.zuletzt))}${i.ok?` · letzte Push ${esc(kurzZeit(i.ok))}`:""}${i.offen?` · ${i.offen} wartet`:""}${i.err && (i.errAt||"")>(i.ok||"")?` · ${esc(i.err)}`:""}</div>`;
+}
 function viewVk(){
   const c=vkCfg(); const m=VKA.meta();
   if(!VKA.aktiv()) return `<div class="panel"><h3 style="margin:0">Verkäufer-Zugang einrichten</h3>
@@ -3592,8 +3604,8 @@ function viewVk(){
   return `<div class="status" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${VKA.msg?`<span style="color:var(--bad)">${esc(VKA.msg)}</span>`:`Schnittstelle verbunden. Zuletzt abgerufen: ${m.last?esc(new Date(m.last).toLocaleString("de-AT")):"noch nie"}. Preisliste an Verkäufer gesendet: ${m.pubAt?esc(new Date(m.pubAt).toLocaleString("de-AT")):"–"}.`}</span><span class="spacer"></span><button class="btn" data-act="vk-pull">Jetzt abrufen</button><button class="btn" data-act="vk-pub">Preisliste senden</button><button class="btn ghost" data-act="vk-setup">Schnittstelle ändern</button></div>
   <div class="row"><p class="sub" style="margin:0">🔔 ${vkMailText()}</p><span class="spacer"></span><button class="btn" data-act="vk-mail">Benachrichtigung</button></div>
   <div class="row"><p class="sub" style="margin:0;max-width:65ch">Der Link ist der Schlüssel: Wer ihn hat, kann Verkäufe eintragen. Schick ihn nur an die Person selbst. Hilft jemand nicht mehr, sperre den Zugang.</p><span class="spacer"></span><button class="btn primary" data-act="vk-new">+ Verkäufer</button></div>
-  ${vs.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Name</th><th>Kürzel</th><th>Status</th><th class="num">Belege ${SZ()}</th><th class="num">Umsatz ${SZ()}</th><th></th></tr></thead><tbody>
-  ${vs.map(v=>{ const s=stat(v); return `<tr data-act="vk-edit" data-id="${esc(v.id)}" tabindex="0"><td>${esc(v.name)}</td><td>${esc(v.kz)}</td><td><span class="chip ${v.aktiv===false?"bad":"ok"}">${v.aktiv===false?"gesperrt":"aktiv"}</span></td><td class="num">${s.n}</td><td class="num">${eur(s.sum)}</td><td><button class="btn" style="padding:3px 9px;font-size:.8rem" data-act="vk-share" data-id="${esc(v.id)}">Link senden</button></td></tr>`; }).join("")}
+  ${vs.length?`<div class="tablebox"><table class="zb"><thead><tr><th>Name</th><th>Kürzel</th><th>Status</th><th>Handy</th><th class="num">Belege ${SZ()}</th><th class="num">Umsatz ${SZ()}</th><th></th></tr></thead><tbody>
+  ${vs.map(v=>{ const s=stat(v); return `<tr data-act="vk-edit" data-id="${esc(v.id)}" tabindex="0"><td>${esc(v.name)}</td><td>${esc(v.kz)}</td><td><span class="chip ${v.aktiv===false?"bad":"ok"}">${v.aktiv===false?"gesperrt":"aktiv"}</span></td><td>${vkHandy(v)}</td><td class="num">${s.n}</td><td class="num">${eur(s.sum)}</td><td><button class="btn" style="padding:3px 9px;font-size:.8rem" data-act="vk-share" data-id="${esc(v.id)}">Link senden</button></td></tr>`; }).join("")}
   </tbody></table></div>`:`<div class="empty"><p>Noch keine Verkäufer. Lege jede Person an, die für dich verkauft. Jede bekommt einen eigenen Link und ein Kürzel für ihre Belegnummern, z. B. R-2026-A-001.</p><button class="btn primary" data-act="vk-new">+ Erster Verkäufer</button></div>`}`;
 }
 function vkSetupModal(){
@@ -3630,17 +3642,21 @@ function vkShare(v){
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
 // Push an den Imker (App „ntfy“): geht direkt vom Verkäufer-Handy an ntfy.sh, erst wenn der Eintrag beim Skript angekommen ist.
 // Inhalt nur Verkäufer + was passiert ist. (Vom Google-Server aus bremst ntfy oft, weil sich viele Skripte dieselben Adressen teilen.)
-async function ntfySend(topic, text){ const r=await fetch("https://ntfy.sh/"+encodeURIComponent(topic)+"?title=Stockkarte&tags=bee", {method:"POST", body:text}); if(!r.ok) throw new Error("ntfy antwortet "+r.status); }
+async function ntfySend(topic, text){ const r=await fetch("https://ntfy.sh/"+encodeURIComponent(topic)+"?title=Stockkarte&tags=bee", {method:"POST", body:text, keepalive:true}); if(!r.ok) throw new Error("ntfy antwortet "+r.status); }
 const pushLabelG = (g, was) => { const B=g.typ==="bestellung"; return was==="abgerechnet" ? (B?"Bestellung abgerechnet":"Geschenk abgerechnet") : was==="bereit" ? (B?"Bestellung abholbereit":"Geschenk abholbereit") : was==="erledigt" ? (B?"Bestellung geliefert":"Geschenk abgeholt") : (B?"Bestellung aufgegeben":"Geschenk eingetragen"); };
+const APP_V = 53;   // mit CACHE in sw.js hochzählen
 const VKP = {
   key:"stockkarte-vk-push",
   get(){ try{ return JSON.parse(localStorage.getItem(this.key)||"[]"); }catch(e){ return []; } },
   set(l){ try{ localStorage.setItem(this.key, JSON.stringify(l)); }catch(e){} },
   add(art, label){ const p=VKS.d.push; if(!p || !p.topic || !p[art]) return; const l=this.get(); l.push(label); this.set(l); },
+  st(o){ try{ const a=JSON.parse(localStorage.getItem("stockkarte-vk-pushst")||"{}"); localStorage.setItem("stockkarte-vk-pushst", JSON.stringify({...a, ...o})); }catch(e){} },
+  info(){ let a={}; try{ a=JSON.parse(localStorage.getItem("stockkarte-vk-pushst")||"{}"); }catch(e){} return {v:APP_V, push:!!VKS.d.push?.topic, ok:a.ok||"", err:a.err||"", errAt:a.errAt||"", offen:this.get().length}; },
   async flush(){
     const p=VKS.d.push, l=this.get(); if(!l.length) return; if(!p?.topic){ this.set([]); return; }
     const n=new Map(); for(const w of l) n.set(w,(n.get(w)||0)+1);
-    try{ await ntfySend(p.topic, (VKS.d.ich?.name||"Verkäufer")+": "+[...n].map(([w,k])=>(k>1?k+"× ":"")+w).join(", ")); this.set(this.get().slice(l.length)); }catch(e){}   // sonst beim nächsten Mal
+    try{ await ntfySend(p.topic, (VKS.d.ich?.name||"Verkäufer")+": "+[...n].map(([w,k])=>(k>1?k+"× ":"")+w).join(", ")); this.set(this.get().slice(l.length)); this.st({ok:new Date().toISOString(), err:""}); }
+    catch(e){ this.st({err:(e instanceof TypeError?"keine Verbindung zu ntfy.sh":errText(e)), errAt:new Date().toISOString()}); }   // sonst beim nächsten Mal
   }
 };
 const VKS = {
@@ -3652,15 +3668,19 @@ const VKS = {
     const [c,t] = this.busy?["busy","Senden …"] : this.gesperrt?["bad",this.ungueltig?"Zugang unbekannt":"Gesperrt"] : n?["warn",`${n} nicht gesendet`] : this.st==="offline"?["warn","Offline"] : this.st==="fehler"?["bad","Fehler"] : this.d.ich?["ok","Gesendet ✓"]:["",""];
     el.className="syncpill "+c; el.textContent=t||"Verbinden"; el.title=this.msg||""; },
   async sync(){
-    if(this.busy) return; if(!navigator.onLine){ this.st="offline"; this.pill(); vkRender(); return; }
+    if(this.busy){ this.again=true; return; } if(!navigator.onLine){ this.st="offline"; this.pill(); vkRender(); return; }
     this.busy=true; this.pill();
     try{
       const gesendet=[];
-      if(this.queue.length){ const r=await gas(VK.u, {key:VK.k, action:"send", verkaeufe:this.queue}); const ok=new Set(r.ids||[]); gesendet.push(...this.queue.filter(x=>ok.has(x.id))); this.queue=this.queue.filter(x=>!ok.has(x.id)); this.save(); }
-      const r=await gas(VK.u, {key:VK.k, action:"init"});
+      if(this.queue.length){ const r=await gas(VK.u, {key:VK.k, action:"send", verkaeufe:this.queue}); const ok=new Set(r.ids||[]); gesendet.push(...this.queue.filter(x=>ok.has(x.id))); this.queue=this.queue.filter(x=>!ok.has(x.id)); this.save();
+        if(this.d.push) for(const x of gesendet.splice(0)) VKP.add("verkauf", x.typ==="eigen"?"Eigengebrauch eingetragen":"Artikel verkauft"); }
+      // Geschenke/Bestellungen sofort hochladen und melden, bevor der Rest abgeglichen wird
+      if(Object.keys(G.vk.pend).length && this.d.push) try{ await G.vkSync(); }catch(e){ G.fehler=G.fehlerText(e); }
+      await VKP.flush();
+      const r=await gas(VK.u, {key:VK.k, action:"init", info:VKP.info()});
       const alt=JSON.stringify(this.d.artikel||[]);
       this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], lager:r.lager||[], bestand:r.bestand||{}, lagerStand:r.lagerStand||"", push:r.push||null, stand:new Date().toISOString()}; this.save(); this.apply();
-      for(const x of gesendet) VKP.add("verkauf", x.typ==="eigen"?"Eigengebrauch eingetragen":"Artikel verkauft");
+      for(const x of gesendet) VKP.add("verkauf", x.typ==="eigen"?"Eigengebrauch eingetragen":"Artikel verkauft");   // erst jetzt bekannt, ob gemeldet werden soll
       if(modalCtx?.kind==="doc" && alt!==JSON.stringify(this.d.artikel)){ modalCtx.pos=readPos(); refreshPos(); }
       this.st="ok"; this.msg=""; this.gesperrt=false; this.ungueltig=false;
       try{ await G.vkSync(); }catch(e){ G.fehler=G.fehlerText(e); }
@@ -3669,7 +3689,7 @@ const VKS = {
       if(e.code==="gesperrt"||e.code==="key"){ this.gesperrt=true; this.ungueltig=e.code==="key"; this.st="fehler"; this.msg=e.code==="key"?"Die Imkerei kennt diesen Zugang (noch) nicht. Das ist KEINE Sperre. Bitte beim Imker melden: Er öffnet die App einmal mit Internet, prüft unter Verkauf → Verkäufer, dass du dort stehst, und schickt dir sonst den Link neu. Die App versucht es alle paar Minuten von selbst wieder.":e.message; }
       else if(!navigator.onLine || e instanceof TypeError){ this.st="offline"; this.msg="Keine Verbindung – deine Verkäufe sind gespeichert und werden automatisch gesendet."; }
       else { this.st="fehler"; this.msg="Senden fehlgeschlagen: "+errText(e); }
-    }finally{ this.busy=false; this.pill(); if(!modalCtx) vkRender(); }
+    }finally{ this.busy=false; this.pill(); if(!modalCtx) vkRender(); if(this.again){ this.again=false; setTimeout(()=>this.sync(), 300); } }
   }
 };
 function vkStart(){
@@ -4440,7 +4460,16 @@ const istIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfo
 if(!VK || !istIOS){ const l=document.createElement("link"); l.rel="manifest"; l.href=VK?"manifest-verkauf.webmanifest":"manifest.webmanifest"; document.head.appendChild(l); }
 if(VK) vkStart();
 else { render(); store.init(); }
-if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  const hatteSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+  // iPhone setzt Apps vom Home-Bildschirm oft nur fort: beim Zurückholen nach Updates sehen und dann neu laden (nicht mitten in einer Eingabe)
+  let neu=false;
+  const laden = () => { if(neu && !modalCtx && document.visibilityState==="visible") location.reload(); };
+  navigator.serviceWorker.addEventListener("controllerchange", ()=>{ if(hatteSW){ neu=true; laden(); } });
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState!=="visible") return; laden(); navigator.serviceWorker.getRegistration().then(r=>r?.update()).catch(()=>{}); });
+  window.__updLaden = laden;
+}
 })();
 </script>
 </body>

@@ -426,6 +426,21 @@ EINMALIG: PUSH AM HANDY EINRICHTEN
   eine E-Mail“ ankreuzen (leere Adresse = dein Google-Konto).
   Kommt beim Test „alte Version“, fehlt noch Schritt 4 oben.
 
+KOMMT KEINE PUSH-NACHRICHT?
+  Unter „Verkauf“ → „Verkäufer“ steht bei jedem Verkäufer in der Spalte
+  „Handy“, was sein Handy zuletzt gemeldet hat:
+  • „App aktuell“ + „Push ok“: alles in Ordnung, dazu die Zeit der letzten
+    Push-Nachricht.
+  • „App veraltet“ oder „noch keine Meldung“: Der Verkäufer soll die App
+    ganz schließen (am iPhone vom unteren Rand nach oben wischen und die
+    App wegschieben) und neu öffnen, mit Internet.
+  • „Push fehlt“: Das Handy kennt den Kanal noch nicht. Prüfen, ob das
+    Google-Skript die neueste Version ist und Push eingeschaltet ist.
+  • „Push-Fehler“: Der Grund steht darunter. Nicht gesendete Meldungen
+    („wartet“) gehen beim nächsten Mal automatisch raus.
+  Die App sucht beim Zurückholen aus dem Hintergrund jetzt selbst nach
+  einer neuen Version und lädt sich dann neu (nie mitten in einer Eingabe).
+
 NEU-MARKIERUNG IN DER STOCKKARTE
   Was Verkäufer eingetragen haben, ist in der Stockkarte mit „NEU“
   markiert (bei abgerechneten Bestellungen/Geschenken „NEU abgerechnet“):
