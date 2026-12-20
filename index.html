@@ -3441,26 +3441,17 @@ const hashStr = s => { let h=5381; for(let i=0;i<s.length;i++) h=((h*33)^s.charC
 
 // --- Admin-Seite ---
 const vkCfg = () => state.einstellungen.find(x=>x.id==="vk") || {};
-// Benachrichtigung (verschickt das Google-Skript): Push über die App „ntfy“ und/oder E-Mail
-const vkMail = () => { const m=vkCfg().mail||{}; return {verkauf:m.verkauf!==false, bestellung:m.bestellung!==false, geschenk:m.geschenk!==false, an:m.an||"", topic:m.topic||"", push:!!m.topic && m.push!==false, mail:m.mail===true}; };
-const vkTopicNeu = () => "stockkarte-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>"abcdefghijkmnpqrstuvwxyz23456789"[b%32]).join("");
+// Benachrichtigung per E-Mail (verschickt das Google-Skript)
+const vkMail = () => { const m=vkCfg().mail||{}; return {verkauf:m.verkauf!==false, bestellung:m.bestellung!==false, geschenk:m.geschenk!==false, an:m.an||"", mail:m.mail!==false}; };   // nur noch E-Mail (Push wurde entfernt)
 function vkMailText(){ const m=vkMail(); const was=[m.verkauf&&"Verkäufen",m.bestellung&&"Bestellungen",m.geschenk&&"Geschenken"].filter(Boolean);
-  const wie=[m.push&&"Push-Nachricht", m.mail&&`E-Mail an ${m.an?esc(m.an):"dein Google-Konto"}`].filter(Boolean);
-  if(!vkCfg().mail?.topic && !m.mail) return "Benachrichtigung: noch nicht eingerichtet";
-  if(!was.length || !wie.length) return "Benachrichtigung: aus";
-  return `${wie.join(" und ")} bei ${was.length>1?was.slice(0,-1).join(", ")+" und "+was.at(-1):was[0]} von Verkäufern`; }
+  if(!was.length || !m.mail) return "E-Mail-Benachrichtigung: aus";
+  return `E-Mail an ${m.an?esc(m.an):"dein Google-Konto"} bei ${was.length>1?was.slice(0,-1).join(", ")+" und "+was.at(-1):was[0]} von Verkäufern`; }
 function vkMailModal(){
-  const m=vkMail(); const topic=m.topic||vkTopicNeu(); const ck=(n,l,on)=>`<label><input type="checkbox" name="${n}" ${on?"checked":""}>${l}</label>`;
+  const m=vkMail(); const ck=(n,l,on)=>`<label><input type="checkbox" name="${n}" ${on?"checked":""}>${l}</label>`;
   openModal(`<div class="row"><h2>Benachrichtigung</h2><span class="spacer"></span><button class="btn ghost" type="button" data-act="close">Schließen</button></div>
-    <p class="sub" style="margin:0">Sobald ein Verkäufer etwas einträgt, meldet sich dein Google-Skript, auch wenn die Stockkarte gerade zu ist. Deine eigenen Einträge lösen nichts aus.</p>
+    <p class="sub" style="margin:0">Sobald ein Verkäufer etwas einträgt, schickt dir dein Google-Skript eine E-Mail, auch wenn die Stockkarte gerade zu ist. Deine eigenen Einträge lösen nichts aus.</p>
     <div class="field full"><span class="lab">Melden bei</span><div class="seg arb">${ck("mverkauf","Verkäufen (Rechnung, Lieferschein, Eigengebrauch)",m.verkauf)}${ck("mbestellung","Bestellungen (aufgegeben, abholbereit, abgerechnet)",m.bestellung)}${ck("mgeschenk","Geschenken (eingetragen, abholbereit, abgerechnet)",m.geschenk)}</div></div>
-    <div class="field full"><span class="lab">Push-Nachricht aufs Handy</span>
-      <label class="gerl"><input type="checkbox" name="mpush" ${m.push||!m.topic?"checked":""}> Push über die kostenlose App „ntfy“ – nur Verkäufer und was passiert ist, z. B. „Anna: Artikel verkauft“. Gesendet wird vom Handy des Verkäufers, sobald sein Eintrag angekommen ist.</label>
-      <input type="hidden" name="mtopic" value="${esc(topic)}">
-      <div class="codebox" id="vk-topic">${esc(topic)}</div>
-      <div class="row"><button class="btn" type="button" data-act="vk-topic-copy">Kanalname kopieren</button></div>
-      <span class="hint">Einmalig: App „ntfy“ aus dem App Store laden → öffnen → „+“ → diesen Kanalnamen einfügen → „Subscribe“ → Mitteilungen erlauben. Den Kanalnamen niemandem weitergeben.</span></div>
-    <div class="field full"><span class="lab">E-Mail</span><label class="gerl"><input type="checkbox" name="mmail" ${m.mail?"checked":""}> zusätzlich eine E-Mail mit allen Einzelheiten</label></div>
+    <div class="field full"><span class="lab">E-Mail</span><label class="gerl"><input type="checkbox" name="mmail" ${m.mail?"checked":""}> E-Mail mit allen Einzelheiten schicken</label></div>
     <div class="fields">${F("An E-Mail-Adresse",inp("man",m.an,'type="email" placeholder="leer = dein Google-Konto" autocomplete="email"'),"full")}</div>
     <div class="row"><button class="btn" type="button" data-act="vk-testmail">Test senden</button><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"vkmail", rec:m});
 }
@@ -3583,16 +3574,14 @@ async function vkImport(s){
   await syncBuchung(docById(doc.id));
 }
 function vkLink(v){ const c=vkCfg(); return Sync.redirectUri()+"?vk="+b64e(JSON.stringify({u:c.url, k:v.key})); }
-// was das Handy des Verkäufers zuletzt gemeldet hat: App aktuell? Push klappt?
+// was das Handy des Verkäufers zuletzt gemeldet hat: läuft die aktuelle App?
 const kurzZeit = iso => { const d=new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-AT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); };
 function vkHandy(v){
   const mt=VKA.meta(); const i=(mt.infos||{})[v.id];
-  if(mt.infosDa===false) return `<span class="chip bad" title="Das Google-Skript liefert noch keine Handy-Infos.">Skript veraltet</span><div class="sub">neue verkauf-schnittstelle.gs einfügen + „Neue Version“ bereitstellen</div>`;
-  if(!i) return `<span class="chip warn" title="Das Handy hat sich mit der neuen Version noch nicht gemeldet.">noch keine Meldung</span><div class="sub">Verkäufer: App ganz schließen und mit Internet neu öffnen</div>`;
-  const alt=(i.v||0)<APP_V; const ch=[];
-  ch.push(`<span class="chip ${alt?"warn":"ok"}" title="App-Version ${i.v}${alt?", aktuell ist "+APP_V:""}">${alt?"App veraltet":"App aktuell"}</span>`);
-  if(vkMail().push){ if(i.err && (!i.ok || (i.errAt||"")>i.ok)) ch.push(`<span class="chip bad" title="${esc(i.err)}">Push-Fehler</span>`); else if(!i.push) ch.push(`<span class="chip warn" title="Das Handy kennt den Push-Kanal noch nicht.">Push fehlt</span>`); else ch.push(`<span class="chip ok">Push ok${i.weg==="über Google"?" (über Google)":""}</span>`); }
-  return `${ch.join(" ")}<div class="sub">zuletzt ${esc(kurzZeit(i.zuletzt))}${i.ok?` · letzte Push ${esc(kurzZeit(i.ok))}`:""}${i.offen?` · ${i.offen} wartet`:""}${i.err && (i.errAt||"")>(i.ok||"")?` · ${esc(i.err)}`:""}</div>`;
+  if(mt.infosDa===false) return `<span class="chip warn" title="Das Google-Skript liefert noch keine Handy-Infos.">Skript veraltet</span>`;
+  if(!i) return `<span class="chip warn" title="Das Handy hat sich mit der aktuellen App noch nicht gemeldet.">noch keine Meldung</span>`;
+  const alt=(i.v||0)<APP_V;
+  return `<span class="chip ${alt?"warn":"ok"}" title="App-Version ${i.v}${alt?", aktuell ist "+APP_V:""}">${alt?"App veraltet":"App aktuell"}</span><div class="sub">zuletzt ${esc(kurzZeit(i.zuletzt))}</div>`;
 }
 function viewVk(){
   const c=vkCfg(); const m=VKA.meta();
@@ -3641,37 +3630,9 @@ function vkShare(v){
 }
 
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
-// Push an den Imker (App „ntfy“): geht direkt vom Verkäufer-Handy an ntfy.sh, erst wenn der Eintrag beim Skript angekommen ist.
-// Inhalt nur Verkäufer + was passiert ist. (Vom Google-Server aus bremst ntfy oft, weil sich viele Skripte dieselben Adressen teilen.)
-async function ntfySend(topic, text){
-  const url="https://ntfy.sh/"+encodeURIComponent(topic)+"?title=Stockkarte&tags=bee"; let r;
-  try{ r=await fetch(url, {method:"POST", body:text, keepalive:true}); }   // keepalive: läuft auch beim Schließen der App weiter …
-  catch(e){ r=await fetch(url, {method:"POST", body:text}); }              // … manche iPhones lehnen das aber ab
-  if(!r.ok) throw new Error("ntfy antwortet "+r.status);
-}
-const fehlerText = e => e instanceof TypeError ? "keine Verbindung"+(e.message?` (${e.message})`:"") : errText(e);
-const pushLabelG = (g, was) => { const B=g.typ==="bestellung"; return was==="abgerechnet" ? (B?"Bestellung abgerechnet":"Geschenk abgerechnet") : was==="bereit" ? (B?"Bestellung abholbereit":"Geschenk abholbereit") : was==="erledigt" ? (B?"Bestellung geliefert":"Geschenk abgeholt") : (B?"Bestellung aufgegeben":"Geschenk eingetragen"); };
-const APP_V = 55;   // mit CACHE in sw.js hochzählen
-const VKP = {
-  key:"stockkarte-vk-push",
-  get(){ try{ return JSON.parse(localStorage.getItem(this.key)||"[]"); }catch(e){ return []; } },
-  set(l){ try{ localStorage.setItem(this.key, JSON.stringify(l)); }catch(e){} },
-  add(art, label){ const p=VKS.d.push; if(!p || !p.topic || !p[art]) return; const l=this.get(); l.push(label); this.set(l); },
-  st(o){ try{ const a=JSON.parse(localStorage.getItem("stockkarte-vk-pushst")||"{}"); localStorage.setItem("stockkarte-vk-pushst", JSON.stringify({...a, ...o})); }catch(e){} },
-  info(){ let a={}; try{ a=JSON.parse(localStorage.getItem("stockkarte-vk-pushst")||"{}"); }catch(e){} return {v:APP_V, push:!!VKS.d.push?.topic, ok:a.ok||"", weg:a.weg||"", err:a.err||"", errAt:a.errAt||"", offen:this.get().length}; },
-  async flush(){
-    const p=VKS.d.push, l=this.get(); if(!l.length) return; if(!p?.topic){ this.set([]); return; }
-    const n=new Map(); for(const w of l) n.set(w,(n.get(w)||0)+1);
-    const text=(VKS.d.ich?.name||"Verkäufer")+": "+[...n].map(([w,k])=>(k>1?k+"× ":"")+w).join(", ");
-    let weg="", f1="", f2="";
-    try{ await ntfySend(p.topic, text); weg="direkt"; }
-    catch(e){ f1=fehlerText(e);
-      try{ await gas(VK.u, {key:VK.k, action:"push", text}); weg="über Google"; }   // Ausweg: das Google-Skript schickt sie an ntfy
-      catch(e2){ f2=/Unbekannte Aktion/.test(e2.message)?"Skript veraltet":fehlerText(e2); } }
-    if(weg){ this.set(this.get().slice(l.length)); this.st({ok:new Date().toISOString(), weg, err:"", errAt:""}); }
-    else this.st({err:`ntfy direkt: ${f1}; über Google: ${f2}`, errAt:new Date().toISOString()});   // sonst beim nächsten Mal
-  }
-};
+const APP_V = 57;   // mit CACHE in sw.js hochzählen
+// Info an den Imker: welche App-Version läuft auf dem Verkäufer-Handy
+const vkInfo = () => ({v:APP_V});
 const VKS = {
   d:{}, queue:[], busy:false, tab:"verkauf", st:"", msg:"", gesperrt:false,
   load(){ try{ this.d=JSON.parse(localStorage.getItem("stockkarte-vk-daten")||"{}"); }catch(e){ this.d={}; } try{ this.queue=JSON.parse(localStorage.getItem("stockkarte-vk-queue")||"[]"); }catch(e){ this.queue=[]; } this.apply(); },
@@ -3686,18 +3647,15 @@ const VKS = {
     try{
       const gesendet=[];
       if(this.queue.length){ const r=await gas(VK.u, {key:VK.k, action:"send", verkaeufe:this.queue}); const ok=new Set(r.ids||[]); gesendet.push(...this.queue.filter(x=>ok.has(x.id))); this.queue=this.queue.filter(x=>!ok.has(x.id)); this.save();
-        if(this.d.push) for(const x of gesendet.splice(0)) VKP.add("verkauf", x.typ==="eigen"?"Eigengebrauch eingetragen":"Artikel verkauft"); }
-      // Geschenke/Bestellungen sofort hochladen und melden, bevor der Rest abgeglichen wird
-      if(Object.keys(G.vk.pend).length && this.d.push) try{ await G.vkSync(); }catch(e){ G.fehler=G.fehlerText(e); }
-      await VKP.flush();
-      const r=await gas(VK.u, {key:VK.k, action:"init", info:VKP.info()});
+      }
+      // Geschenke/Bestellungen sofort hochladen, bevor der Rest abgeglichen wird (das Skript schickt dabei die E-Mail)
+      if(Object.keys(G.vk.pend).length) try{ await G.vkSync(); }catch(e){ G.fehler=G.fehlerText(e); }
+      const r=await gas(VK.u, {key:VK.k, action:"init", info:vkInfo()});
       const alt=JSON.stringify(this.d.artikel||[]);
-      this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], lager:r.lager||[], bestand:r.bestand||{}, lagerStand:r.lagerStand||"", push:r.push||null, stand:new Date().toISOString()}; this.save(); this.apply();
-      for(const x of gesendet) VKP.add("verkauf", x.typ==="eigen"?"Eigengebrauch eingetragen":"Artikel verkauft");   // erst jetzt bekannt, ob gemeldet werden soll
+      this.d={ich:r.ich, artikel:r.artikel||[], firma:r.firma||{}, verkaeufe:r.verkaeufe||[], lager:r.lager||[], bestand:r.bestand||{}, lagerStand:r.lagerStand||"", stand:new Date().toISOString()}; this.save(); this.apply();
       if(modalCtx?.kind==="doc" && alt!==JSON.stringify(this.d.artikel)){ modalCtx.pos=readPos(); refreshPos(); }
       this.st="ok"; this.msg=""; this.gesperrt=false; this.ungueltig=false;
       try{ await G.vkSync(); }catch(e){ G.fehler=G.fehlerText(e); }
-      await VKP.flush();
     }catch(e){
       if(e.code==="gesperrt"||e.code==="key"){ this.gesperrt=true; this.ungueltig=e.code==="key"; this.st="fehler"; this.msg=e.code==="key"?"Die Imkerei kennt diesen Zugang (noch) nicht. Das ist KEINE Sperre. Bitte beim Imker melden: Er öffnet die App einmal mit Internet, prüft unter Verkauf → Verkäufer, dass du dort stehst, und schickt dir sonst den Link neu. Die App versucht es alle paar Minuten von selbst wieder.":e.message; }
       else if(!navigator.onLine || e instanceof TypeError){ this.st="offline"; this.msg="Keine Verbindung – deine Verkäufe sind gespeichert und werden automatisch gesendet."; }
@@ -3788,13 +3746,10 @@ function vkClick(act, id){
     case "vk-setup": vkSetupModal(); return true;
     case "vk-pull": VKA.run(true); return true;
     case "vk-mail": vkMailModal(); return true;
-    case "vk-topic-copy": { const t=$("#vk-topic")?.textContent||""; if(navigator.clipboard) navigator.clipboard.writeText(t).then(()=>toast("Kanalname kopiert – jetzt in ntfy einfügen."),()=>toast("Bitte den Kanalnamen lang drücken und kopieren.")); else toast("Bitte den Kanalnamen lang drücken und kopieren."); return true; }
     case "vk-testmail": { const d=formData(); const an=(d.man||"").trim(); if(an && !$("#f-man").checkValidity()){ toast("Die E-Mail-Adresse stimmt nicht."); return true; }
-      const push=!!d.mpush, mail=!!d.mmail; if(!push && !mail){ toast("Bitte Push oder E-Mail ankreuzen."); return true; }
+      const mail=true;
       const btn=$('[data-act="vk-testmail"]'); btn.disabled=true; btn.textContent="Sende …"; const c=vkCfg(); const ok=[], fehler=[];
       (async()=>{
-        if(push) try{ await ntfySend(d.mtopic, "Test: So sieht es aus, wenn ein Verkäufer etwas einträgt, z. B. „Anna: Artikel verkauft“."); ok.push("Push-Nachricht gesendet, sie sollte gleich in ntfy erscheinen."); }
-          catch(e){ fehler.push("Push nicht gesendet: "+(e instanceof TypeError?"keine Verbindung zu ntfy.sh":errText(e))); }
         if(mail) try{ await gas(c.url,{admin:c.admin, action:"testmail", an, mail:true, app:Sync.redirectUri()}); ok.push("E-Mail gesendet, schau ins Postfach (auch in den Spam-Ordner)."); }
           catch(e){ fehler.push(e.code==="recht" || /berechtigung|permission|authori[sz]/i.test(e.message) ? "E-Mail: Dem Google-Skript fehlt noch eine Berechtigung. Im Skript-Editor oben „setup“ wählen → „Ausführen“ und bei Google ALLE Häkchen setzen." : /Unbekannte Aktion/.test(e.message) ? "E-Mail: Dein Google-Skript ist noch die alte Version. Bitte das neue Skript einfügen und neu bereitstellen." : "E-Mail nicht gesendet: "+errText(e)); }
         toast([...fehler, ...ok].join(" "));
@@ -3818,7 +3773,7 @@ function vkClick(act, id){
     case "vk-exit": {
       if(VKS.queue.length && !confirm(`${VKS.queue.length} Verkäufe sind noch nicht gesendet und gehen verloren. Trotzdem beenden?`)) return true;
       if(!VKS.queue.length && !confirm("Verkäufermodus auf diesem Gerät beenden? Du brauchst dann wieder den Link.")) return true;
-      for(const k of [VK_KEY,"stockkarte-vk-daten","stockkarte-vk-queue","stockkarte-vk-gesch","stockkarte-vk-push"]) localStorage.removeItem(k);
+      for(const k of [VK_KEY,"stockkarte-vk-daten","stockkarte-vk-queue","stockkarte-vk-gesch","stockkarte-vk-push","stockkarte-vk-pushst"]) localStorage.removeItem(k);
       location.replace(location.pathname); return true; }
   }
   return false;
@@ -3826,7 +3781,7 @@ function vkClick(act, id){
 function vkSubmitAdmin(ctx, d){
   if(ctx.kind==="vkmail"){
     const an=(d.man||"").trim(); if(an && !$("#f-man").checkValidity()){ toast("Die E-Mail-Adresse stimmt nicht."); $("#f-man").focus(); return true; }
-    const mail={verkauf:!!d.mverkauf, bestellung:!!d.mbestellung, geschenk:!!d.mgeschenk, an, topic:d.mtopic||vkTopicNeu(), push:!!d.mpush, mail:!!d.mmail};
+    const mail={verkauf:!!d.mverkauf, bestellung:!!d.mbestellung, geschenk:!!d.mgeschenk, an, mail:!!d.mmail};
     closeModal(false); busy(async()=>{ await vkSaveCfg({...vkCfg(), mail}); toast("Gespeichert ✓"); });
     return true;
   }
@@ -3910,10 +3865,7 @@ const G = {
   wer(){ return VK ? (VKS.d.ich?.name||"") : ""; },
   async save(g){
     const rec={...g, geaendert:new Date().toISOString()};
-    if(VK){ const vor=this.vk.list.find(x=>x.id===rec.id); const bez=x=>!!(x && x.erledigt && x.bez);
-      const was = rec.geloescht ? "" : !vor ? "neu" : (!bez(vor) && bez(rec)) ? "abgerechnet" : (!vor.erledigt && rec.erledigt) ? "erledigt" : (!vor.bereit && rec.bereit && !rec.erledigt) ? "bereit" : "";
-      if(was){ this.vk.pp ||= {}; if(this.vk.pp[rec.id]!=="neu") this.vk.pp[rec.id]=was; } else if(rec.geloescht && this.vk.pp) delete this.vk.pp[rec.id];
-      this.vk.list=this.vk.list.filter(x=>x.id!==rec.id); if(!rec.geloescht) this.vk.list.push(rec); this.vk.pend[rec.id]=rec; this.vkSave(); vkRender(); VKS.sync(); return; }
+    if(VK){ this.vk.list=this.vk.list.filter(x=>x.id!==rec.id); if(!rec.geloescht) this.vk.list.push(rec); this.vk.pend[rec.id]=rec; this.vkSave(); vkRender(); VKS.sync(); return; }
     if(rec.geloescht) await store.remove("geschenke", rec.id); else await store.save("geschenke", rec);
     VKA.gQueue(rec.id); await bestSync();
   },
@@ -3922,7 +3874,6 @@ const G = {
     const p={...this.vk.pend};
     const r=await gas(VK.u, {key:VK.k, action:"geschenke", since:this.vk.since||"", upsert:Object.values(p)});
     for(const id in p) if(this.vk.pend[id]===p[id]) delete this.vk.pend[id];
-    for(const id in p){ const w=this.vk.pp?.[id]; if(w && !this.vk.pend[id]){ VKP.add(p[id].typ==="bestellung"?"bestellung":"geschenk", pushLabelG(p[id], w)); delete this.vk.pp[id]; } }
     const m=new Map(this.vk.list.map(x=>[x.id,x]));
     for(const g of r.geschenke||[]){ if(!g?.id || this.vk.pend[g.id]) continue; const l=m.get(g.id);
       if(l && (l.geaendert||"")>=(g.geaendert||"")) continue; if(g.geloescht) m.delete(g.id); else m.set(g.id,g); }

@@ -357,8 +357,7 @@ Schritte:
   • Unter „Herrichten“ zählen abholbereite Einträge nicht mehr mit, sie sind
     ja schon fertig.
   • Macht ein Verkäufer etwas abholbereit, steht bei dir „NEU abholbereit“
-    und du bekommst (wenn eingeschaltet) eine Push-Nachricht, z. B.
-    „Anna: Geschenk abholbereit“.
+    und du bekommst (wenn eingeschaltet) eine E-Mail.
 
 
 HERRICHTEN (nur für dich)
@@ -377,74 +376,46 @@ Bestellungen. Bei Geschenken zählen auch die Verpackungen (z. B. 5 × Tasche).
   • Die Verkäufer sehen diesen Reiter nicht.
 
 
-BENACHRICHTIGUNG (PUSH ODER E-MAIL)
-----------------------------------
+BENACHRICHTIGUNG PER E-MAIL
+---------------------------
 Sobald ein Verkäufer etwas verkauft (Rechnung, Lieferschein, Eigengebrauch),
-eine Bestellung aufgibt oder abrechnet oder ein Geschenk einträgt oder
-abrechnet, meldet sich dein Google-Skript, auch wenn die Stockkarte gerade
-zu ist. Deine eigenen Einträge lösen nichts aus.
-  • Push-Nachricht über die kostenlose App „ntfy“: nur der Verkäufer und
-    was passiert ist, z. B. „Anna: Artikel verkauft“ oder „Anna: Bestellung
-    abgerechnet“. Keine Kunden, keine Beträge. Trägt jemand mehreres auf
-    einmal ein, kommt eine Nachricht, z. B. „Anna: 2× Artikel verkauft,
-    Geschenk eingetragen“.
-    Gesendet wird vom Handy des Verkäufers, sobald sein Eintrag beim
-    Google-Skript angekommen ist (ohne Internet: sobald es wieder geht).
-    Antippen öffnet die App ntfy. Die Stockkarte dann wie gewohnt über das
-    Symbol am Home-Bildschirm öffnen: Ein Link würde sie am iPhone immer in
-    Safari öffnen, und dort sind deine Daten nicht.
-  • Wenn du willst, zusätzlich eine E-Mail mit allen Einzelheiten.
+eine Bestellung oder ein Geschenk einträgt, abholbereit macht oder
+abrechnet, schickt dir dein Google-Skript eine E-Mail mit allen
+Einzelheiten, auch wenn die Stockkarte gerade zu ist. Deine eigenen
+Einträge lösen keine E-Mail aus. Trägt ein Verkäufer mehreres auf einmal
+ein, kommt eine gemeinsame E-Mail.
 
 EINMALIG: SKRIPT AKTUALISIEREN
   1. Die Google-Tabelle „Stockkarte Verkauf“ öffnen → „Erweiterungen“ →
      „Apps Script“.
   2. Den ganzen Inhalt von Code.gs löschen und die neue Datei
      verkauf-schnittstelle.gs hineinkopieren → Speichern.
-  3. Oben „setup“ wählen → „Ausführen“. Google fragt evtl. nach neuen
-     Berechtigungen → „Berechtigungen prüfen“ → dein Konto wählen
-     (bei „Google hat diese App nicht überprüft“: „Erweitert“ → „Zu …
-     wechseln (unsicher)“, es ist dein eigenes Skript).
-     WICHTIG: Auf der Seite mit den einzelnen Berechtigungen ALLE Häkchen
-     setzen bzw. „Alle auswählen“ antippen, besonders „Verbindung zu einem
-     „E-Mails senden“ (nur nötig, wenn du auch E-Mails willst).
-     Fehlt ein Häkchen, meldet „Test senden“ bei der E-Mail einen
-     Berechtigungsfehler.
-     Dann einfach „setup“ nochmal ausführen, es fragt nur das Fehlende nach.
+  3. Oben „setup“ wählen → „Ausführen“. Google fragt evtl. nach der
+     Berechtigung „E-Mails senden“ → „Berechtigungen prüfen“ → dein Konto
+     wählen (bei „Google hat diese App nicht überprüft“: „Erweitert“ →
+     „Zu … wechseln (unsicher)“, es ist dein eigenes Skript) → ALLE
+     Häkchen setzen bzw. „Alle auswählen“.
   4. „Bereitstellen“ → „Bereitstellungen verwalten“ → Stift (Bearbeiten) →
      bei Version „Neue Version“ wählen → „Bereitstellen“.
      Die URL bleibt gleich, bei den Verkäufern ist nichts zu ändern.
 
-EINMALIG: PUSH AM HANDY EINRICHTEN
-  1. In der Stockkarte „Verkauf“ → „Verkäufer“ → „Benachrichtigung“.
-     Dort steht ein geheimer Kanalname (stockkarte-…) → „Kanalname kopieren“.
-  2. App „ntfy“ aus dem App Store laden → öffnen → „+“ → Kanalname
-     einfügen → „Subscribe“ → Mitteilungen erlauben.
-  3. In der Stockkarte ankreuzen, wofür du eine Meldung willst
-     (Verkäufe, Bestellungen, Geschenke) → „Test senden“ → „Speichern“.
-  Den Kanalnamen niemandem weitergeben: Wer ihn kennt, könnte die
-  Meldungen mitlesen. Willst du später auch eine E-Mail, dort „zusätzlich
-  eine E-Mail“ ankreuzen (leere Adresse = dein Google-Konto).
-  Kommt beim Test „alte Version“, fehlt noch Schritt 4 oben.
+IN DER STOCKKARTE
+  „Verkauf“ → „Verkäufer“ → „Benachrichtigung“:
+  • Ankreuzen, wofür du eine E-Mail willst: Verkäufe, Bestellungen,
+    Geschenke.
+  • E-Mail-Adresse: leer lassen = an das Google-Konto, in dem das Skript
+    läuft. Oder eine andere Adresse eintragen.
+  • „Test senden“ prüft, ob alles klappt. Kommt nichts an, im Spam-Ordner
+    nachsehen und die E-Mail als „Kein Spam“ markieren.
+  • Damit das Handy sich meldet: in der Mail-App (oder Gmail-App) die
+    Mitteilungen für dieses Postfach einschalten.
+  Google erlaubt mit einem normalen Konto bis zu 100 solcher E-Mails am Tag.
 
-KOMMT KEINE PUSH-NACHRICHT?
-  Unter „Verkauf“ → „Verkäufer“ steht bei jedem Verkäufer in der Spalte
-  „Handy“, was sein Handy zuletzt gemeldet hat:
-  • „App aktuell“ + „Push ok“: alles in Ordnung, dazu die Zeit der letzten
-    Push-Nachricht.
-  • „App veraltet“ oder „noch keine Meldung“: Der Verkäufer soll die App
-    ganz schließen (am iPhone vom unteren Rand nach oben wischen und die
-    App wegschieben) und neu öffnen, mit Internet.
-  • „Push fehlt“: Das Handy kennt den Kanal noch nicht. Prüfen, ob das
-    Google-Skript die neueste Version ist und Push eingeschaltet ist.
-  • „Push-Fehler“: Der Grund steht darunter. Nicht gesendete Meldungen
-    („wartet“) gehen beim nächsten Mal automatisch raus.
-  • Erreicht ein Verkäufer-Handy ntfy nicht direkt (z. B. wegen eines
-    Werbeblockers oder des WLANs), schickt das Google-Skript die Meldung.
-    Dann steht „Push ok (über Google)“. Dafür braucht das Skript einmal die
-    Berechtigung „Verbindung zu einem externen Dienst herstellen“: im
-    Skript-Editor „setup“ ausführen und ALLE Häkchen setzen.
-  Die App sucht beim Zurückholen aus dem Hintergrund jetzt selbst nach
-  einer neuen Version und lädt sich dann neu (nie mitten in einer Eingabe).
+SPALTE „HANDY“ BEI DEN VERKÄUFERN
+  Unter „Verkauf“ → „Verkäufer“ steht, ob auf dem Handy des Verkäufers die
+  aktuelle App läuft. Bei „App veraltet“ oder „noch keine Meldung“ soll der
+  Verkäufer die App ganz schließen und mit Internet neu öffnen. Danach hält
+  sich die App selbst aktuell.
 
 NEU-MARKIERUNG IN DER STOCKKARTE
   Was Verkäufer eingetragen haben, ist in der Stockkarte mit „NEU“
