@@ -457,8 +457,32 @@ das Wechselgeld aus der Hauptkasse in die Lagerkasse umgebucht (abwählbar).
   • Geschenke werden immer aus dem Hauptlager abgebucht, ihr Geld kommt in
     die Hauptkasse. Bei Bestellungen wählst du das Lager oben im Fenster.
 
+KASSABUCH JE KASSE
+  Oben im Kassabuch wählst du: Alle | Hauptkasse | Kasse Untertor | … | Bank.
+  Bei einer einzelnen Kasse siehst du nur deren Buchungen und Umbuchungen,
+  jeweils mit dem laufenden Stand, dazu oben Stand am 1.1., Einnahmen,
+  Ausgaben, Umbuchungen und den Stand jetzt. „+ Buchung“ legt die Buchung
+  gleich in dieser Kasse an. Bei „Bank“ läuft der Kontostand mit, sobald du
+  einmal „Kontostand Bank“ eingetragen hast. „Alle“ ist das bisherige
+  Kassabuch mit allem zusammen.
+
 
 EINGABEFENSTER
 --------------
 Beim Öffnen eines Eingabefensters springt nichts mehr automatisch auf, auch
 nicht die Datumsauswahl. Einfach das Feld antippen, das du brauchst.
+
+
+TRINKGELD
+---------
+Hat ein Kunde mehr bezahlt als verrechnet, z. B. bei einer Überweisung
+52 € statt 50 €, trägst du den Unterschied als Trinkgeld ein:
+  • Rechnung: bei „bezahlt am“ neben bar/Bank das Feld „+ Trinkgeld €“.
+  • Bestellung/Geschenk: beim Abrechnen das Feld „Trinkgeld (€)“.
+Das Trinkgeld kommt als eigene Einnahme mit der Kategorie „Trinkgeld“ ins
+Kassabuch, mit derselben Zahlungsart (Bank bzw. bar und Kasse) wie die
+Rechnung. Die Rechnung selbst und ihr Betrag bleiben unverändert.
+Feld wieder leeren = die Trinkgeld-Buchung verschwindet.
+Ob Trinkgeld bei dir steuerlich wie eine Einnahme zählt (Umsatzsteuer),
+klärst du am besten mit deiner Steuerberatung. In der Buchung lässt sich
+der USt-Satz bei Bedarf ändern.

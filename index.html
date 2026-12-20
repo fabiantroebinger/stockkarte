@@ -2392,7 +2392,7 @@ async function clearExamples(){
 }
 
 // ---------- Betrieb: Kassabuch, Belegablage, Lager, Verkauf ----------
-const EIN_KAT = ["Honigverkauf","Königinnen","Völker / Ableger","Wachs / Pollen / Propolis","Bestäubung","Förderung","Privateinlage","Sonstiges"];
+const EIN_KAT = ["Honigverkauf","Königinnen","Völker / Ableger","Wachs / Pollen / Propolis","Bestäubung","Trinkgeld","Förderung","Privateinlage","Sonstiges"];
 const AUS_KAT = ["Gläser & Etiketten","Futter","Varroabehandlung","Beuten & Rähmchen","Zuchtmaterial","Werkzeug & Geräte","Fahrtkosten / Wanderung","Beiträge & Versicherung","Bankspesen","Privatentnahme","Eigenverbrauch","Sonstiges"];
 const ABL_ART = ["Rechnung","Lieferschein","Angebot","Vertrag / Versicherung","Förderantrag","Sonstiges"];
 const EINHEITEN = ["Stk","Glas","kg","Wabe","Paket"];
@@ -3021,7 +3021,7 @@ function docModal(d){
     <div class="fields">
       ${F("Text auf dem Beleg",`<textarea name="notiz" placeholder="z. B. Vielen Dank für Ihren Einkauf!">${esc(d.notiz||"")}</textarea>`,"full")}
       ${R&&VK?F("Zahlung",seg("zahlung",[["bar","bar bezahlt"],["bank","per Überweisung"]],d.zahlung||"bar"),"full"):""}
-      ${R&&!VK?F("Bezahlt",`<label style="display:flex;gap:8px;align-items:center;font-size:.9rem"><input type="checkbox" name="bez" value="ja" ${d.bezahlt?"checked":""}> bezahlt am</label><div id="bez-slot" class="row" style="${d.bezahlt?"":"display:none"}"><input type="date" name="bezahlt" value="${esc(d.bezahlt||todayISO())}" style="width:auto">${seg("zahlung",[["bar","bar"],["bank","Bank"]],d.zahlung||"bar")}</div>${bankHint()}<span class="hint">Bezahlt landet die Rechnung als Einnahme im Kassabuch${kassenLager().length?", bar von einem Lager mit eigener Kasse in dieser Kasse":""}.</span>`,"full"):""}
+      ${R&&!VK?F("Bezahlt",`<label style="display:flex;gap:8px;align-items:center;font-size:.9rem"><input type="checkbox" name="bez" value="ja" ${d.bezahlt?"checked":""}> bezahlt am</label><div id="bez-slot" class="row" style="${d.bezahlt?"":"display:none"}"><input type="date" name="bezahlt" value="${esc(d.bezahlt||todayISO())}" style="width:auto">${seg("zahlung",[["bar","bar"],["bank","Bank"]],d.zahlung||"bar")}<label class="sub" style="display:flex;gap:6px;align-items:center">+ Trinkgeld € <input name="trink" inputmode="decimal" placeholder="0,00" value="${num(d.trinkgeld)?esc(fmtEin(d.trinkgeld)):""}" style="width:90px"></label></div>${bankHint()}<span class="hint">Bezahlt landet die Rechnung als Einnahme im Kassabuch${kassenLager().length?", bar von einem Lager mit eigener Kasse in dieser Kasse":""}.</span>`,"full"):""}
     </div>
     <div id="confirm-slot"></div>
     <div class="row">
@@ -3155,6 +3155,18 @@ function pdfAusgeben(d, teilen){
 }
 
 // --- Kassabuch ⇄ Rechnung ---
+// Trinkgeld zu einer Rechnung: eigene Einnahme im Kassabuch (Kategorie „Trinkgeld“), gleiche Zahlung/Kasse wie die Rechnung
+async function syncTrink(doc){
+  const t=state.buchungen.find(x=>x.trinkFor===doc.id); const v=num(doc.trinkgeld)||0;
+  const tomb=Sync.tombs?.buchungen?.["t-"+doc.id]; if(!t && tomb && tomb>=(doc.geaendert||"")) return;   // im Kassabuch bewusst gelöscht
+  if(doc.typ==="rechnung" && doc.bezahlt && !doc.storniert && v>0){
+    const zahlung=doc.zahlung==="bank"?"bank":"bar", ka=zahlung==="bar"?kasseVon(doc.lagerId):"";
+    const body={...(t||{}), id:t?.id||"t-"+doc.id, art:"einnahme", datum:doc.bezahlt, betrag:r2(v), zahlung, kategorie:t?.kategorie||"Trinkgeld", text:`Trinkgeld ${doc.nr} · ${doc.kunde?.name||"Barverkauf"}`, trinkFor:doc.id, ust:t?.ust??0, dateien:t?.dateien||[]};
+    if(ka) body.kasse=ka; else delete body.kasse;
+    if(!t || String(t.datum).slice(0,4)!==String(doc.bezahlt).slice(0,4)) body.nr=nextBNr(doc.bezahlt);
+    await store.save("buchungen", body);
+  } else if(t) await store.remove("buchungen", t.id);
+}
 async function syncBuchung(doc){
   if(!doc || doc.typ!=="rechnung") return;
   const b = state.buchungen.find(x=>x.rechnungId===doc.id);
@@ -3167,6 +3179,7 @@ async function syncBuchung(doc){
     if(!b || String(b.datum).slice(0,4)!==String(doc.bezahlt).slice(0,4)) body.nr=nextBNr(doc.bezahlt);
     await store.save("buchungen", body);
   } else if(b) await store.remove("buchungen", b.id);
+  await syncTrink(doc);   // danach das Trinkgeld, damit die Nummern in dieser Reihenfolge kommen
 }
 const teilenGeraet = () => !!navigator.canShare && matchMedia("(pointer:coarse)").matches;
 
@@ -3194,7 +3207,7 @@ function bizDelConfirm(){
 function bizDelete(storno){
   const {kind,rec}=modalCtx; closeModal(true);
   busy(async()=>{
-    if(kind==="buchung"){ await store.remove("buchungen",rec.id); dropFotos((rec.dateien||[]).map(f=>f.id)); const d=rec.rechnungId&&docById(rec.rechnungId); if(d) await store.save("verkaeufe",{...d, bezahlt:null}); }
+    if(kind==="buchung"){ await store.remove("buchungen",rec.id); dropFotos((rec.dateien||[]).map(f=>f.id)); const d=rec.rechnungId&&docById(rec.rechnungId); if(d){ await store.save("verkaeufe",{...d, bezahlt:null}); await syncTrink({...d, bezahlt:null}); } }
     else if(kind==="ablage"){ await store.remove("ablage",rec.id); dropFotos((rec.dateien||[]).map(f=>f.id)); }
     else if(kind==="kunde") await store.remove("kunden",rec.id);
     else if(kind==="artikel"){ for(const m of state.lagerbew.filter(x=>x.artikelId===rec.id)) await store.remove("lagerbew",m.id); await store.remove("artikel",rec.id); }
@@ -3448,7 +3461,8 @@ function bizSubmit(ctx, d, ev){
     const kunde = k ? {name:k.name, adr:kundeAdr(k).slice(1)} : {name:d.kname||"", adr:d.kadr?d.kadr.split(/\s*,\s*/).filter(Boolean):[]};
     const body={...rec, typ:rec.typ, nr:d.nr, datum:d.datum||todayISO(), kundeId:k?k.id:"", kunde, positionen:pos, notiz:d.notiz||""};
     if(mehrLager() && d.lagerId){ if(d.lagerId===HAUPT) delete body.lagerId; else body.lagerId=d.lagerId; merkeLager(d.lagerId); }
-    if(rec.typ==="rechnung"){ body.leistung=d.leistung||""; body.ziel=d.ziel??""; body.bezahlt = d.bez ? (d.bezahlt||todayISO()) : null; body.zahlung=d.zahlung||"bar"; }
+    if(rec.typ==="rechnung"){ body.leistung=d.leistung||""; body.ziel=d.ziel??""; body.bezahlt = d.bez ? (d.bezahlt||todayISO()) : null; body.zahlung=d.zahlung||"bar";
+      const tg = d.bez && d.trink ? num(d.trink) : 0; if(tg==null || tg<0){ toast("Bitte ein gültiges Trinkgeld eingeben."); return true; } if(tg>0) body.trinkgeld=r2(tg); else delete body.trinkgeld; }
     const pdf = ev.submitter?.value==="pdf";
     if(pdf) pdfAusgeben(body, teilenGeraet());
     closeModal(false);
@@ -3676,7 +3690,7 @@ function vkShare(v){
 }
 
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
-const APP_V = 58;   // mit CACHE in sw.js hochzählen
+const APP_V = 59;   // mit CACHE in sw.js hochzählen
 // Info an den Imker: welche App-Version läuft auf dem Verkäufer-Handy
 const vkInfo = () => ({v:APP_V});
 const VKS = {
@@ -3985,6 +3999,7 @@ function gModal(g){
         <div id="bez-best2" class="fields full" style="grid-column:1/-1;${an?"":"display:none"}">
           ${F("Betrag (€)",inp("bbetrag",g.bez?fmtEin(g.bez.betrag):"",`inputmode="decimal" placeholder="${fmtEin(soll)}"`)+`<span class="hint">Leer lassen = ${B?"Summe laut Preisliste":"Gesamtpreis"}: <b id="bpreis">${eur(soll)}</b></span>`)}
           ${F("Zahlung",seg("bzahlung",[["bar","bar"],["bank","Bank / Karte"]],g.bez?.zahlung||"bar")+bankHint())}
+          ${F("Trinkgeld (€)",inp("btrink",num(g.bez?.trink)?fmtEin(g.bez.trink):"",'inputmode="decimal" placeholder="0,00"')+`<span class="hint">Was zusätzlich gegeben wurde. Kommt als eigene Einnahme „Trinkgeld“ ins Kassabuch.</span>`)}
           ${F("Bezahlt am",`<input type="date" name="bdatum" value="${esc(g.bez?.datum||todayISO())}">`)}
         </div></div>`; })()}
     </div>
@@ -4013,10 +4028,23 @@ async function bestSync(){
   if(VK || bestLaeuft) return; bestLaeuft=true;
   try{
     const orders=new Map(G.list().map(g=>[g.id,g]));
-    for(const g of orders.values()) await bestVerbuche(g);
+    for(const g of orders.values()){ await bestVerbuche(g); await bestTrink(g); }
     for(const b of state.buchungen.filter(x=>x.bestId && !orders.has(x.bestId))) await store.remove("buchungen",b.id);
     for(const m of state.lagerbew.filter(x=>x.bestId && !orders.has(x.bestId))) await store.remove("lagerbew",m.id);
   } finally { bestLaeuft=false; }
+}
+// Trinkgeld beim Abrechnen einer Bestellung/eines Geschenks: eigene Einnahme „Trinkgeld“ (id "best-t-<id>")
+async function bestTrink(g){
+  const tid="best-t-"+g.id; const t=state.buchungen.find(x=>x.id===tid); const v=num(g.bez?.trink)||0;
+  if(!g.bez || !g.erledigt || !(v>0)){ if(t) await store.remove("buchungen",tid); return; }
+  const tomb=Sync.tombs?.buchungen?.[tid]; if(!t && tomb && tomb>=(g.geaendert||"")) return;   // im Kassabuch bewusst gelöscht
+  const z=g.bez, datum=z.datum||g.erledigt||todayISO(), B=g.typ==="bestellung", zahlung=z.zahlung==="bank"?"bank":"bar";
+  const ka = zahlung==="bar" && B ? kasseVon(z.lagerId) : "";
+  const soll={art:"einnahme", datum, betrag:r2(v), zahlung, text:`Trinkgeld ${B?"Bestellung":"Geschenk"} ${g.name}${g.von?` (${g.von})`:""}`, kategorie:t?.kategorie||"Trinkgeld", bestId:g.id};
+  if(t && Object.keys(soll).every(k=>t[k]===soll[k]) && (t.kasse||"")===ka) return;
+  const body={...(t||{}), ...soll, id:tid, dateien:t?.dateien||[], ust:t?.ust??0}; if(ka) body.kasse=ka; else delete body.kasse;
+  if(!t || String(t.datum).slice(0,4)!==String(datum).slice(0,4)) body.nr=nextBNr(datum);
+  await store.save("buchungen", body);
 }
 async function bestVerbuche(g){
   const bid="best-"+g.id; const b=state.buchungen.find(x=>x.id===bid); const lbs=state.lagerbew.filter(m=>m.bestId===g.id);
@@ -4070,7 +4098,8 @@ function gSubmit(ctx, d){
   if(g.typ==="bestellung") delete g.verp;
   if(g.typ==="bestellung" && mehrLager() && d.glager){ g.lagerId=d.glager; merkeLager(d.glager); } else delete g.lagerId;   // Geschenke immer aus dem Hauptlager
   { if(d.erledigt && d.bbez){ const betrag = d.bbetrag ? num(d.bbetrag) : g.typ==="bestellung" ? gPreis(artikel) : gGesamt(g); if(betrag==null || betrag<0){ toast("Bitte einen gültigen Betrag eingeben."); return true; }
-      g.bez={datum:d.bdatum||todayISO(), zahlung:d.bzahlung||"bar", betrag:r2(betrag), ...(g.typ==="bestellung"&&mehrLager()&&d.glager?{lagerId:d.glager}:{})}; }
+      const tg=d.btrink?num(d.btrink):0; if(tg==null || tg<0){ toast("Bitte ein gültiges Trinkgeld eingeben."); return true; }
+      g.bez={datum:d.bdatum||todayISO(), zahlung:d.bzahlung||"bar", betrag:r2(betrag), ...(tg>0?{trink:r2(tg)}:{}), ...(g.typ==="bestellung"&&mehrLager()&&d.glager?{lagerId:d.glager}:{})}; }
     else delete g.bez; }
   closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":g.typ==="bestellung"?"Bestellung angelegt":"Geschenk-Bestellung angelegt"); });
   return true;
