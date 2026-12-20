@@ -3519,7 +3519,7 @@ const VKA = {
       if(pend.length){ await gas(c.url, {admin:c.admin, action:"status", updates:pend.map(([id,status])=>({id,status}))});
         this.upd(m=>{ m.pushed ||= {}; for(const [id,s] of pend){ m.pushed[id]=s; if(m.pending?.[id]===s) delete m.pending[id]; } }); }
       const r = await gas(c.url, {admin:c.admin, action:"pull", since:this.meta().since||""});
-      if(r.infos) this.upd(m=>{ m.infos=r.infos; });
+      this.upd(m=>{ m.infos=r.infos||{}; m.infosDa=!!r.infos; });
       for(const s of r.verkaeufe||[]){ if(!s.id || s.status==="gelöscht") continue;
         if(s.typ==="eigen"){ if(state.buchungen.some(b=>b.id===s.id) || Sync.tombs?.buchungen?.[s.id]) continue; await vkEigenImport(s); neu++; this.again=true; continue; }
         if(docById(s.id) || Sync.tombs?.verkaeufe?.[s.id]) continue; await vkImport(s); neu++; }
@@ -3586,11 +3586,12 @@ function vkLink(v){ const c=vkCfg(); return Sync.redirectUri()+"?vk="+b64e(JSON.
 // was das Handy des Verkäufers zuletzt gemeldet hat: App aktuell? Push klappt?
 const kurzZeit = iso => { const d=new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-AT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); };
 function vkHandy(v){
-  const i=(VKA.meta().infos||{})[v.id];
-  if(!i) return `<span class="chip warn" title="Das Handy hat sich mit der neuen Version noch nicht gemeldet. Verkäufer soll die App öffnen bzw. ganz schließen und neu öffnen.">noch keine Meldung</span>`;
+  const mt=VKA.meta(); const i=(mt.infos||{})[v.id];
+  if(mt.infosDa===false) return `<span class="chip bad" title="Das Google-Skript liefert noch keine Handy-Infos.">Skript veraltet</span><div class="sub">neue verkauf-schnittstelle.gs einfügen + „Neue Version“ bereitstellen</div>`;
+  if(!i) return `<span class="chip warn" title="Das Handy hat sich mit der neuen Version noch nicht gemeldet.">noch keine Meldung</span><div class="sub">Verkäufer: App ganz schließen und mit Internet neu öffnen</div>`;
   const alt=(i.v||0)<APP_V; const ch=[];
   ch.push(`<span class="chip ${alt?"warn":"ok"}" title="App-Version ${i.v}${alt?", aktuell ist "+APP_V:""}">${alt?"App veraltet":"App aktuell"}</span>`);
-  if(vkMail().push){ if(i.err && (!i.ok || (i.errAt||"")>i.ok)) ch.push(`<span class="chip bad" title="${esc(i.err)}">Push-Fehler</span>`); else if(!i.push) ch.push(`<span class="chip warn" title="Das Handy kennt den Push-Kanal noch nicht.">Push fehlt</span>`); else ch.push(`<span class="chip ok">Push ok</span>`); }
+  if(vkMail().push){ if(i.err && (!i.ok || (i.errAt||"")>i.ok)) ch.push(`<span class="chip bad" title="${esc(i.err)}">Push-Fehler</span>`); else if(!i.push) ch.push(`<span class="chip warn" title="Das Handy kennt den Push-Kanal noch nicht.">Push fehlt</span>`); else ch.push(`<span class="chip ok">Push ok${i.weg==="über Google"?" (über Google)":""}</span>`); }
   return `${ch.join(" ")}<div class="sub">zuletzt ${esc(kurzZeit(i.zuletzt))}${i.ok?` · letzte Push ${esc(kurzZeit(i.ok))}`:""}${i.offen?` · ${i.offen} wartet`:""}${i.err && (i.errAt||"")>(i.ok||"")?` · ${esc(i.err)}`:""}</div>`;
 }
 function viewVk(){
@@ -3642,21 +3643,33 @@ function vkShare(v){
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
 // Push an den Imker (App „ntfy“): geht direkt vom Verkäufer-Handy an ntfy.sh, erst wenn der Eintrag beim Skript angekommen ist.
 // Inhalt nur Verkäufer + was passiert ist. (Vom Google-Server aus bremst ntfy oft, weil sich viele Skripte dieselben Adressen teilen.)
-async function ntfySend(topic, text){ const r=await fetch("https://ntfy.sh/"+encodeURIComponent(topic)+"?title=Stockkarte&tags=bee", {method:"POST", body:text, keepalive:true}); if(!r.ok) throw new Error("ntfy antwortet "+r.status); }
+async function ntfySend(topic, text){
+  const url="https://ntfy.sh/"+encodeURIComponent(topic)+"?title=Stockkarte&tags=bee"; let r;
+  try{ r=await fetch(url, {method:"POST", body:text, keepalive:true}); }   // keepalive: läuft auch beim Schließen der App weiter …
+  catch(e){ r=await fetch(url, {method:"POST", body:text}); }              // … manche iPhones lehnen das aber ab
+  if(!r.ok) throw new Error("ntfy antwortet "+r.status);
+}
+const fehlerText = e => e instanceof TypeError ? "keine Verbindung"+(e.message?` (${e.message})`:"") : errText(e);
 const pushLabelG = (g, was) => { const B=g.typ==="bestellung"; return was==="abgerechnet" ? (B?"Bestellung abgerechnet":"Geschenk abgerechnet") : was==="bereit" ? (B?"Bestellung abholbereit":"Geschenk abholbereit") : was==="erledigt" ? (B?"Bestellung geliefert":"Geschenk abgeholt") : (B?"Bestellung aufgegeben":"Geschenk eingetragen"); };
-const APP_V = 53;   // mit CACHE in sw.js hochzählen
+const APP_V = 55;   // mit CACHE in sw.js hochzählen
 const VKP = {
   key:"stockkarte-vk-push",
   get(){ try{ return JSON.parse(localStorage.getItem(this.key)||"[]"); }catch(e){ return []; } },
   set(l){ try{ localStorage.setItem(this.key, JSON.stringify(l)); }catch(e){} },
   add(art, label){ const p=VKS.d.push; if(!p || !p.topic || !p[art]) return; const l=this.get(); l.push(label); this.set(l); },
   st(o){ try{ const a=JSON.parse(localStorage.getItem("stockkarte-vk-pushst")||"{}"); localStorage.setItem("stockkarte-vk-pushst", JSON.stringify({...a, ...o})); }catch(e){} },
-  info(){ let a={}; try{ a=JSON.parse(localStorage.getItem("stockkarte-vk-pushst")||"{}"); }catch(e){} return {v:APP_V, push:!!VKS.d.push?.topic, ok:a.ok||"", err:a.err||"", errAt:a.errAt||"", offen:this.get().length}; },
+  info(){ let a={}; try{ a=JSON.parse(localStorage.getItem("stockkarte-vk-pushst")||"{}"); }catch(e){} return {v:APP_V, push:!!VKS.d.push?.topic, ok:a.ok||"", weg:a.weg||"", err:a.err||"", errAt:a.errAt||"", offen:this.get().length}; },
   async flush(){
     const p=VKS.d.push, l=this.get(); if(!l.length) return; if(!p?.topic){ this.set([]); return; }
     const n=new Map(); for(const w of l) n.set(w,(n.get(w)||0)+1);
-    try{ await ntfySend(p.topic, (VKS.d.ich?.name||"Verkäufer")+": "+[...n].map(([w,k])=>(k>1?k+"× ":"")+w).join(", ")); this.set(this.get().slice(l.length)); this.st({ok:new Date().toISOString(), err:""}); }
-    catch(e){ this.st({err:(e instanceof TypeError?"keine Verbindung zu ntfy.sh":errText(e)), errAt:new Date().toISOString()}); }   // sonst beim nächsten Mal
+    const text=(VKS.d.ich?.name||"Verkäufer")+": "+[...n].map(([w,k])=>(k>1?k+"× ":"")+w).join(", ");
+    let weg="", f1="", f2="";
+    try{ await ntfySend(p.topic, text); weg="direkt"; }
+    catch(e){ f1=fehlerText(e);
+      try{ await gas(VK.u, {key:VK.k, action:"push", text}); weg="über Google"; }   // Ausweg: das Google-Skript schickt sie an ntfy
+      catch(e2){ f2=/Unbekannte Aktion/.test(e2.message)?"Skript veraltet":fehlerText(e2); } }
+    if(weg){ this.set(this.get().slice(l.length)); this.st({ok:new Date().toISOString(), weg, err:"", errAt:""}); }
+    else this.st({err:`ntfy direkt: ${f1}; über Google: ${f2}`, errAt:new Date().toISOString()});   // sonst beim nächsten Mal
   }
 };
 const VKS = {

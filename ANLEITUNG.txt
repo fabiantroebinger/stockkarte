@@ -438,6 +438,11 @@ KOMMT KEINE PUSH-NACHRICHT?
     Google-Skript die neueste Version ist und Push eingeschaltet ist.
   • „Push-Fehler“: Der Grund steht darunter. Nicht gesendete Meldungen
     („wartet“) gehen beim nächsten Mal automatisch raus.
+  • Erreicht ein Verkäufer-Handy ntfy nicht direkt (z. B. wegen eines
+    Werbeblockers oder des WLANs), schickt das Google-Skript die Meldung.
+    Dann steht „Push ok (über Google)“. Dafür braucht das Skript einmal die
+    Berechtigung „Verbindung zu einem externen Dienst herstellen“: im
+    Skript-Editor „setup“ ausführen und ALLE Häkchen setzen.
   Die App sucht beim Zurückholen aus dem Hintergrund jetzt selbst nach
   einer neuen Version und lädt sich dann neu (nie mitten in einer Eingabe).
 
