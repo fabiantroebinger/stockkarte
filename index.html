@@ -2439,6 +2439,11 @@ function kasseStand(id, bis){
   let k=0; for(const b of state.buchungen) if(b.zahlung==="bar" && b.kasse===id && (!bis||(b.datum||"")<=bis)) k+=(b.art==="einnahme"?1:-1)*(num(b.betrag)||0);
   for(const u of umbListe()) if(!bis||(u.datum||"")<=bis){ if(u.nach===id) k+=num(u.betrag)||0; if(u.von===id) k-=num(u.betrag)||0; }
   return r2(k); }
+const istWG = u => u.wg || u.text==="Wechselgeld";
+const wgGebucht = id => r2(umbListe().filter(istWG).reduce((a,u)=>a+(u.nach===id?num(u.betrag)||0:0)-(u.von===id?num(u.betrag)||0:0),0));
+const wgFehlt = l => l?.kasse ? r2((num(l.wechsel)||0) - wgGebucht(l.id)) : 0;   // >0: Wechselgeld noch nicht in die Kasse gebucht
+const wgHinweis = l => { const f=wgFehlt(l); if(Math.abs(f)<0.005) return "";
+  return `<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${f>0?`Vom Wechselgeld ${eur(num(l.wechsel)||0)} sind in der ${esc(kasseName(l.id))} erst ${eur(wgGebucht(l.id))} gebucht.`:`In der ${esc(kasseName(l.id))} ist mehr Wechselgeld gebucht (${eur(wgGebucht(l.id))}) als eingestellt (${eur(num(l.wechsel)||0)}).`} Darum stimmen Stand und „abzuschöpfen“ nicht.</span><button class="btn" data-act="k-wg" data-id="${esc(l.id)}">${f>0?`${eur(f)} aus der Hauptkasse umbuchen`:`${eur(-f)} in die Hauptkasse zurück`}</button></div>`; };
 const hauptkasse = (gesamt, bis) => r2(gesamt - kassenLager().reduce((a,l)=>a+kasseStand(l.id,bis),0));
 function jahresDaten(y){
   const list=state.buchungen.filter(b=>String(b.datum||"").startsWith(y));
@@ -2493,7 +2498,7 @@ function viewKassa(){
   const ohne = list.filter(b=>b.art==="ausgabe" && num(b.betrag) && !(b.dateien||[]).length).length;
   return head + kwahl + `<div class="season"><span><b>${eur(ein)}</b>Einnahmen</span><span><b>${eur(aus)}</b>Ausgaben</span><span><b style="color:${ein-aus<0?"var(--bad)":"var(--ink)"}">${eur(ein-aus)}</b>Ergebnis</span><span><b>${eur(kassa)}</b>Kassastand (bar${kassenLager().length?", alle Kassen":""})</span>${bankStand()!=null?`<span><b>${eur(bankStand())}</b>Kontostand Bank</span>`:""}</div>
   ${kassenLager().length?(()=>{ const bis=SZ()+"-12-31"; const um=umbListe().filter(u=>String(u.datum||"").startsWith(SZ())).sort((a,b)=>(b.datum||"").localeCompare(a.datum||"")).slice(0,6);
-    return `<div class="status kassenbox"><div class="row" style="gap:8px;flex-wrap:wrap"><span>💶 Hauptkasse <b>${eur(hauptkasse(kassa,bis))}</b></span>${kassenLager().map(l=>{ const st=kasseStand(l.id,bis), w=num(l.wechsel)||0; return `<span>· ${esc(kasseName(l.id))} <b>${eur(st)}</b>${w?` <span class="sub">(Wechselgeld ${eur(w)}${st-w>0.004?`, abzuschöpfen ${eur(st-w)}`:""})</span>`:""}</span>`; }).join("")}<span class="spacer"></span><button class="btn" data-act="k-umb">Umbuchen</button></div>
+    return kassenLager().map(wgHinweis).join("") + `<div class="status kassenbox"><div class="row" style="gap:8px;flex-wrap:wrap"><span>💶 Hauptkasse <b>${eur(hauptkasse(kassa,bis))}</b></span>${kassenLager().map(l=>{ const st=kasseStand(l.id,bis), w=num(l.wechsel)||0; return `<span>· ${esc(kasseName(l.id))} <b>${eur(st)}</b>${w?` <span class="sub">(Wechselgeld ${eur(w)}${st-w>0.004?`, abzuschöpfen ${eur(st-w)}`:""})</span>`:""}</span>`; }).join("")}<span class="spacer"></span><button class="btn" data-act="k-umb">Umbuchen</button></div>
     ${um.length?`<div class="sub">Umbuchungen: ${um.map(u=>`${fmtDate(u.datum).slice(0,6)} ${esc(kasseName(u.von))} → ${esc(kasseName(u.nach))} ${eur(num(u.betrag))}${u.text?" ("+esc(u.text)+")":""} <button class="btn ghost" style="padding:0 6px" data-act="k-umb-del" data-id="${esc(u.id)}" aria-label="Umbuchung löschen">✕</button>`).join(" · ")}</div>`:""}</div>`; })():""}
   <div class="row"><div class="filters">${[["alle","Alle"],["ein","Einnahmen"],["aus","Ausgaben"],["bar","Bar"],["bank","Bank"],["ohne","ohne Beleg"]].map(([k,l])=>`<button data-act="k-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span>
     <button class="btn" data-act="k-anfang">${anfangLabel(SZ())}</button><button class="btn" data-act="k-bank">${bankStand()==null?"Kontostand Bank eintragen":"Kontostand Bank"}</button>${mehrLager()?`<button class="btn" data-act="k-kassen">Kassen</button>`:""}<button class="btn" data-act="k-csv" ${list.length?"":"disabled"}>Als CSV speichern</button><button class="btn primary" data-act="k-new">+ Buchung</button></div>
@@ -2534,6 +2539,7 @@ function viewEineKasse(k){
   const belege = r => (r.b.dateien||[]).length?`📎 ${(r.b.dateien||[]).length}`:r.b.rechnungId?`<span class="chip mut">${esc(docById(r.b.rechnungId)?.nr||"Rechnung")}</span>`:r.b.art==="ausgabe"&&!num(r.b.betrag)?`<span class="chip mut">0 €</span>`:r.b.art==="ausgabe"?`<span class="chip warn">fehlt</span>`:"";
   return `<div class="season"><span><b>${start==null?"–":eur(start)}</b>Stand 01.01.${y}</span><span><b>${eur(ein)}</b>Einnahmen</span><span><b>${eur(aus)}</b>Ausgaben</span>${B?"":`<span><b>${um>=0?"+":"−"}${eur(Math.abs(um))}</b>Umbuchungen</span>`}<span><b>${ende==null?"–":eur(ende)}</b>${B?"Kontostand":"Stand"}${y===year?" jetzt":" 31.12."}</span></div>
   ${B&&start==null?`<div class="status warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Für den laufenden Kontostand trag einmal den Stand laut Bank-App ein.</span><button class="btn" data-act="k-bank">Kontostand Bank eintragen</button></div>`:""}
+  ${l?wgHinweis(l):""}
   ${l&&w?`<p class="sub" style="margin:0">Wechselgeld ${eur(w)}${ende-w>0.004?` · abzuschöpfen ${eur(ende-w)}`:""}</p>`:""}
   <div class="row"><div class="filters">${[["alle","Alle"],["ein","Einnahmen"],["aus","Ausgaben"],["ohne","ohne Beleg"]].map(([x,t])=>`<button data-act="k-filter" data-id="${x}" aria-pressed="${fk===x}">${t}</button>`).join("")}</div><span class="spacer"></span>
     ${B?`<button class="btn" data-act="k-bank">Kontostand Bank</button>`:kassenLager().length?`<button class="btn" data-act="k-umb">Umbuchen</button>`:""}<button class="btn primary" data-act="k-new">+ Buchung</button></div>
@@ -2608,7 +2614,7 @@ function kassenModal(){
     <p class="sub" style="margin:0">Jedes Lager kann eine eigene Kasse haben. Bar bezahlte Rechnungen und Bestellungen aus diesem Lager (auch von Verkäufern) kommen dann in diese Kasse statt in die Hauptkasse. Mit „Umbuchen“ bringst du das Geld in die Hauptkasse. Das Wechselgeld bleibt in der Lagerkasse.</p>
     ${al.map(l=>`<div class="field full"><label class="gerl"><input type="checkbox" name="k:${esc(l.id)}" ${l.kasse?"checked":""}> <b>${esc(l.name)}</b>: eigene Kasse${l.kasse?` (Stand ${eur(kasseStand(l.id))})`:""}</label>
       <div class="fields">${F("Wechselgeld (€)",inp("w:"+l.id,l.wechsel?fmtEin(l.wechsel):"",'inputmode="decimal" placeholder="z. B. 50,00"'))}</div></div>`).join("")}
-    <label class="gerl"><input type="checkbox" name="wgeben" checked> Wechselgeld für neue Kassen jetzt aus der Hauptkasse übergeben (als Umbuchung)</label>
+    <label class="gerl"><input type="checkbox" name="wgeben" checked> Wechselgeld (neu oder geändert) aus der Hauptkasse übergeben bzw. zurückgeben (als Umbuchung)</label>
     <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"kassen", rec:{}});
 }
 function umbModal(){
@@ -3232,6 +3238,8 @@ function bizClick(act, id, t){
     case "k-bank": bankModal(); return true;
     case "k-kassen": kassenModal(); return true;
     case "k-umb": umbModal(); return true;
+    case "k-wg": { const l=kassenLager().find(x=>x.id===id); const f=wgFehlt(l); if(!l || Math.abs(f)<0.005) return true;
+      busy(async()=>{ await store.save("einstellungen",{...kassenCfg(), id:"kassen", umb:[...umbListe(), f>0?{id:uid(), datum:todayISO(), von:"", nach:id, betrag:f, text:"Wechselgeld", wg:true}:{id:uid(), datum:todayISO(), von:id, nach:"", betrag:-f, text:"Wechselgeld", wg:true}]}); toast(`Wechselgeld gebucht: ${kasseName(id)} hat jetzt ${eur(num(l.wechsel)||0)} Wechselgeld`); }); return true; }
     case "k-umb-del": { const u=umbListe().find(x=>x.id===id); if(!u) return true;
       if(!confirm(`Umbuchung ${kasseName(u.von)} → ${kasseName(u.nach)} über ${eur(num(u.betrag))} löschen?`)) return true;
       busy(async()=>{ await store.save("einstellungen",{...kassenCfg(), id:"kassen", umb:umbListe().filter(x=>x.id!==id)}); toast("Umbuchung gelöscht"); }); return true; }
@@ -3345,11 +3353,11 @@ function bizSubmit(ctx, d, ev){
     for(const l of aussenLager()){ const w=d["w:"+l.id]?num(d["w:"+l.id]):0; if(w==null||w<0){ toast(`Bitte ein gültiges Wechselgeld für ${l.name} eingeben.`); return true; } }
     const liste=(rec.liste||[]).map(l=>{ if(l.id===HAUPT) return l; const an=!!d["k:"+l.id]; const w=r2(num(d["w:"+l.id])||0);
       if(!an && l.kasse && Math.abs(kasseStand(l.id))>0.004 && !confirm(`In der Kasse ${l.name} sind noch ${eur(kasseStand(l.id))}. Wenn du sie auflöst, zählt das Geld zur Hauptkasse. Trotzdem auflösen?`)) return l;
-      if(an && !l.kasse && w>0 && d.wgeben) neuW.push([l.id,w]);
+      if(an && d.wgeben){ const diff=r2(w-(l.kasse?wgGebucht(l.id):0)); if(Math.abs(diff)>=0.005) neuW.push([l.id,diff]); }   // neu oder geändert: Differenz umbuchen
       const n={...l, kasse:an}; if(w) n.wechsel=w; else delete n.wechsel; if(!an) delete n.kasse; return n; });
     closeModal(false);
     busy(async()=>{ await store.save("einstellungen",{...rec, liste});
-      if(neuW.length) await store.save("einstellungen",{...kassenCfg(), id:"kassen", umb:[...umbListe(), ...neuW.map(([id,w])=>({id:uid(), datum:todayISO(), von:"", nach:id, betrag:w, text:"Wechselgeld"}))]});
+      if(neuW.length) await store.save("einstellungen",{...kassenCfg(), id:"kassen", umb:[...umbListe(), ...neuW.map(([id,w])=>w>0?{id:uid(), datum:todayISO(), von:"", nach:id, betrag:w, text:"Wechselgeld", wg:true}:{id:uid(), datum:todayISO(), von:id, nach:"", betrag:-w, text:"Wechselgeld", wg:true})]});
       toast("Kassen gespeichert"); }); return true; }
   if(kind==="umbuchen"){
     const b=num(d.ubetrag), von=d.uvon||"", nach=d.unach||"";
@@ -3690,7 +3698,7 @@ function vkShare(v){
 }
 
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
-const APP_V = 61;   // mit CACHE in sw.js hochzählen
+const APP_V = 62;   // mit CACHE in sw.js hochzählen
 // Info an den Imker: welche App-Version läuft auf dem Verkäufer-Handy
 const vkInfo = () => ({v:APP_V});
 const VKS = {
