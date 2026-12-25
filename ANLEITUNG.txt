@@ -486,3 +486,28 @@ Feld wieder leeren = die Trinkgeld-Buchung verschwindet.
 Ob Trinkgeld bei dir steuerlich wie eine Einnahme zählt (Umsatzsteuer),
 klärst du am besten mit deiner Steuerberatung. In der Buchung lässt sich
 der USt-Satz bei Bedarf ändern.
+
+
+GESCHENKE: STÜCK UND UMSATZ
+---------------------------
+Oben unter „Geschenke“ steht für die gewählte Saison (nur bei dir, nicht
+bei den Verkäufern):
+  • Stück verkauft: alle abgehakten Geschenke der Saison (nach Datum
+    „erledigt“), mit ihrer Menge.
+  • Umsatz Geschenke: die abgerechneten Beträge („bezahlt“) UND die
+    Rechnungen, mit denen Geschenke verrechnet wurden (ohne Trinkgeld).
+    In Klammern steht, wie viel davon per Rechnung kam.
+  • Ø je Stück und was noch offen ist (Stück und Wert laut Preis).
+
+GESCHENK PER RECHNUNG VERRECHNEN
+  • Neue Rechnung: im Geschenk „Rechnung erstellen“ antippen. Die Rechnung
+    bekommt eine Zeile „Geschenk: …“ mit Stückzahl und Set-Preis und ist
+    automatisch mit dem Geschenk verknüpft.
+  • Schon geschriebene Rechnung: im Geschenk bei „Per Rechnung verrechnet“
+    die Rechnung auswählen.
+  • Ist eine Rechnung gewählt, wird das Geschenk nicht zusätzlich als
+    „bezahlt“ gebucht. Das Geld kommt über die Rechnung ins Kassabuch,
+    nichts steht doppelt drin.
+  • Geschenke, die ohne Betrag und ohne Rechnung abgehakt sind, nennt ein
+    Hinweis unter der Übersicht mit Namen, damit du die Rechnung
+    nachtragen kannst.

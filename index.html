@@ -3624,7 +3624,7 @@ function neuBanner(){
 async function vkImport(s){
   const R = s.typ!=="lieferschein";
   const doc = {id:s.id, typ:R?"rechnung":"lieferschein", nr:s.nr||"", datum:s.datum||todayISO(), kundeId:"", kunde:s.kunde||{name:"",adr:[]},
-    positionen:Array.isArray(s.positionen)?s.positionen:[], notiz:s.notiz||"", verkaeuferId:s.verkaeuferId||"", verkaeufer:s.verkaeufer||"", ...(s.lagerId&&s.lagerId!==HAUPT?{lagerId:s.lagerId}:{})};
+    positionen:Array.isArray(s.positionen)?s.positionen:[], notiz:s.notiz||"", verkaeuferId:s.verkaeuferId||"", verkaeufer:s.verkaeufer||"", ...(s.lagerId&&s.lagerId!==HAUPT?{lagerId:s.lagerId}:{}), ...(s.geschenkId?{geschenkId:s.geschenkId}:{})};
   if(R){ doc.bezahlt = s.zahlung==="bar" ? doc.datum : null; doc.zahlung = s.zahlung==="bar"?"bar":"bank"; doc.ziel = s.ziel??""; doc.leistung=""; }
   if(s.status==="storniert") doc.storniert=todayISO();
   if(s.status==="bezahlt" && R && !doc.bezahlt){ doc.bezahlt=doc.datum; }
@@ -3690,7 +3690,7 @@ function vkShare(v){
 }
 
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
-const APP_V = 59;   // mit CACHE in sw.js hochzählen
+const APP_V = 61;   // mit CACHE in sw.js hochzählen
 // Info an den Imker: welche App-Version läuft auf dem Verkäufer-Handy
 const vkInfo = () => ({v:APP_V});
 const VKS = {
@@ -3793,7 +3793,7 @@ function vkSubmit(ctx, d, ev){
   const datum=d.datum||todayISO();
   if(mehrLager()){ if(!d.lagerId){ toast("Bitte wählen, aus welchem Lager du verkauft hast."); return true; } merkeLager(d.lagerId); }
   const sale={id:uid(), typ, nr:vkNextNr(typ, datum), datum, ...(d.lagerId?{lagerId:d.lagerId}:{}), kunde:{name:d.kname||"", adr:d.kadr?d.kadr.split(/\s*,\s*/).filter(Boolean):[]}, positionen:pos, notiz:d.notiz||"",
-    zahlung: typ==="rechnung" ? (d.zahlung==="bank"?"bank":"bar") : "", ziel: firma().ziel||"14", betrag: docSumme({positionen:pos}).brutto, erstellt:new Date().toISOString()};
+    zahlung: typ==="rechnung" ? (d.zahlung==="bank"?"bank":"bar") : "", ziel: firma().ziel||"14", betrag: docSumme({positionen:pos}).brutto, erstellt:new Date().toISOString(), ...(ctx.rec?.geschenkId?{geschenkId:ctx.rec.geschenkId}:{})};
   if(ev.submitter?.value==="pdf") pdfAusgeben(vkBelegDoc(sale), teilenGeraet());
   VKS.queue.push(sale); VKS.save(); closeModal(false); vkRender(); VKS.pill();
   const knapp = sale.lagerId ? [...new Set(pos.map(p=>p.artikelId).filter(Boolean))].map(artikelById).filter(a=>a && vkBestand(sale.lagerId,a.id)<0) : [];
@@ -3964,13 +3964,26 @@ function gZeile(g, heute){
       ${info?`<div class="sub">${info}</div>`:""}
     </div></div>`;
 }
+// Geschenke der Saison: verkaufte Stück und Umsatz (nur Imker). Umsatz = abgerechnete Beträge, ohne Trinkgeld.
+function gStatistik(){
+  const y=SZ(); const alle=gListe(false); const stk=g=>num(g.menge)||1;
+  const erl=alle.filter(g=>g.erledigt && String(g.erledigt).startsWith(y));
+  const bez=erl.filter(g=>g.bez), rech=erl.filter(g=>!g.bez && gRechnungen(g).length), ohne=erl.filter(g=>!g.bez && !gRechnungen(g).length);
+  const docs=new Map(); for(const g of rech) for(const d of gRechnungen(g)) docs.set(d.id,d);   // eine Rechnung für mehrere Geschenke nur einmal zählen
+  const uBez=bez.reduce((a,g)=>a+(num(g.bez.betrag)||0),0), uRech=[...docs.values()].reduce((a,d)=>a+docSumme(d).brutto,0);
+  const nStk=erl.reduce((a,g)=>a+stk(g),0), nBez=[...bez,...rech].reduce((a,g)=>a+stk(g),0), umsatz=r2(uBez+uRech);
+  const offen=alle.filter(g=>!g.erledigt), oStk=offen.reduce((a,g)=>a+stk(g),0), oWert=r2(offen.reduce((a,g)=>a+gGesamt(g),0));
+  if(!erl.length && !offen.length) return "";
+  return `<div class="season"><span><b>${fmtNum(nStk,2)}</b>Stück verkauft ${y}</span><span><b>${eur(umsatz)}</b>Umsatz Geschenke${uRech?` <small class="sub">(davon ${eur(uRech)} per Rechnung)</small>`:""}</span>${nBez?`<span><b>${eur(r2(umsatz/nBez))}</b>Ø je Stück</span>`:""}${oStk?`<span><b>${fmtNum(oStk,2)}</b>noch offen (${eur(oWert)})</span>`:""}</div>
+  ${ohne.length?`<p class="sub" style="margin:0">${fmtNum(ohne.reduce((a,g)=>a+stk(g),0),2)} Stück ohne Betrag abgehakt (${ohne.map(g=>esc(g.name)).slice(0,5).join(", ")}${ohne.length>5?" …":""}): im Umsatz noch nicht dabei. Im Geschenk unter „Per Rechnung verrechnet“ die Rechnung wählen.</p>`:""}`;
+}
 function viewGeschenke(){
   const B=gBest(); const f=state.gFilter||"offen"; const all=gListe(B); const heute=todayISO();
   const offen=all.filter(g=>!g.erledigt).sort((a,b)=>(a.bis||"9999").localeCompare(b.bis||"9999") || (a.erstellt||"").localeCompare(b.erstellt||""));
   const erl=all.filter(g=>g.erledigt).sort((a,b)=>(b.erledigt||"").localeCompare(a.erledigt||"") || (b.geaendert||"").localeCompare(a.geaendert||""));
   const ber=offen.filter(g=>g.bereit);
   const list = f==="offen" ? [...erl.filter(g=>neuInfo(g.id)), ...offen] : f==="bereit" ? ber : f==="erledigt" ? erl : [...offen, ...erl];   // neu Abgerechnetes bleibt sichtbar, bis es gelesen ist
-  return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}
+  return `${G.fehler?`<div class="status warn">${esc(G.fehler)}</div>`:""}${!B&&!VK?gStatistik():""}
   <div class="row"><div class="filters">${[["offen",`Offen (${offen.length})`],["bereit",`Abholbereit (${ber.length})`],["erledigt",`Erledigt (${erl.length})`],["alle","Alle"]].map(([k,l])=>`<button data-act="g-filter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><span class="spacer"></span>${!B&&!VK?`<button class="btn" data-act="g-verp">Verpackungspreise</button>`:""}<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button></div>
   ${list.length?`<div class="glist">${list.map(g=>gZeile(g,heute)).join("")}</div>`:`<div class="empty"><p>${f==="bereit"?"Nichts abholbereit. Tippe bei einem fertig hergerichteten Eintrag einmal auf das Kästchen.":B?(f==="erledigt"?"Noch keine erledigten Bestellungen.":"Keine offenen Bestellungen. Tippe auf „+ Bestellung“, trag Kunde und Artikel ein und hake die Bestellung ab, sobald sie geliefert bzw. abgeholt ist."):f==="erledigt"?"Noch keine erledigten Geschenk-Bestellungen.":"Keine offenen Geschenk-Bestellungen. Tippe auf „+ Geschenk“, trag Name, Menge und Zusammenstellung ein und hake die Bestellung ab, sobald sie verkauft bzw. abgeholt ist."}</p>${f!=="erledigt"?`<button class="btn primary" data-act="g-new">${B?"+ Bestellung":"+ Geschenk"}</button>`:""}</div>`}
   <p class="sub" style="margin:0">${VK?"Alle Verkäufer und der Imker sehen dieselbe Liste.":"Die Verkäufer sehen diese Liste auch, können Bestellungen anlegen und abhaken."} Kästchen einmal tippen = abholbereit 📦 (fertig hergerichtet), beim Abholen nochmal tippen = erledigt und abrechnen. ${B?"Beim Abhaken kannst du „bezahlt“ ankreuzen: Dann kommt der Betrag ins Kassabuch und die Ware wird vom Lager abgebucht, ganz ohne Rechnung. Braucht der Kunde eine Rechnung, nimm „Rechnung erstellen“ in der Bestellung.":"Beim Abhaken ist „bezahlt“ angekreuzt: Der Preis kommt ins Kassabuch und die Artikel werden vom Lager abgebucht."}</p>`;
@@ -3992,6 +4005,7 @@ function gModal(g){
       ${B?"":F("Angebot / Preis",`<div id="g-angebot">${gAngebotHtml({...g, preis:g.preis??null})}</div>${F("Preis je Set (€)",inp("gpreis",g.preis!=null?fmtEin(g.preis):"",`inputmode="decimal" placeholder="${fmtEin(gSetCalc(g.artikel||[], g.verp))}"`)+`<span class="hint">Leer lassen = laut Preisliste. Zum Runden einfach eintragen, z. B. 15,00.</span>`)}`,"full")}
       ${F("Abholung / Lieferung bis",inp("bis",g.bis,'type="date"'))}
       ${F("Telefon",inp("tel",g.tel,'type="tel" placeholder="optional"'))}
+      ${!VK&&!isNew?F("Per Rechnung verrechnet",gRechSelect(g)+`<span class="hint">Wurde ${B?"die Bestellung":"das Geschenk"} mit einer Rechnung verrechnet, hier wählen${B?"":". Dann zählt ihr Betrag zum Geschenke-Umsatz"}.</span>`,"full"):""}
       ${F("Abholbereit",`<label class="gerl"><input type="checkbox" name="bereit" value="1" ${g.bereit?"checked":""}> fertig hergerichtet, wartet auf Abholung</label>`,"full")}
       ${F("Erledigt",`<label class="gerl"><input type="checkbox" name="erledigt" value="1" ${g.erledigt?"checked":""}> ${B?"geliefert / abgeholt":"verkauft / abgeholt"}</label>`,"full")}
       ${(()=>{ const an = g.bez ? true : (!B && g._neuErl!==false && !g._altErl); const soll = B?gPreis(g.artikel||[]):gGesamt(g); return `<div id="bez-best" class="fields full" style="grid-column:1/-1;${g.erledigt?"":"display:none"}">
@@ -4004,7 +4018,14 @@ function gModal(g){
         </div></div>`; })()}
     </div>
     <div id="confirm-slot"></div>
-    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="g-ask-del">Löschen</button>`:""}${B&&!isNew&&(!VK||!VKS.gesperrt)?`<button class="btn" type="button" data-act="g-rech">Rechnung erstellen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"geschenk", rec:g, vorl});
+    <div class="row">${!isNew?`<button class="btn danger" type="button" data-act="g-ask-del">Löschen</button>`:""}${!isNew&&(!VK||!VKS.gesperrt)?`<button class="btn" type="button" data-act="g-rech">Rechnung erstellen</button>`:""}<span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"geschenk", rec:g, vorl});
+}
+// Rechnung(en), mit denen ein Geschenk/eine Bestellung verrechnet wurde: im Geschenk gewählt oder aus dem Geschenk erstellt
+const gRechnungen = g => state.verkaeufe.filter(d=>d.typ==="rechnung" && !d.storniert && (d.id===g.rechnungId || d.geschenkId===g.id));
+function gRechSelect(g){
+  const akt=gRechnungen(g)[0]?.id||""; const ab=addDays(todayISO(),-400);
+  const l=state.verkaeufe.filter(d=>d.typ==="rechnung" && !d.storniert && (d.datum>=ab || d.id===akt)).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  return `<select name="grech"><option value="">– nicht per Rechnung –</option>${l.map(d=>`<option value="${esc(d.id)}" ${d.id===akt?"selected":""}>${esc(d.nr)} · ${esc(d.kunde?.name||"Barverkauf")} · ${esc(eur(docSumme(d).brutto))} · ${fmtDate(d.datum)}</option>`).join("")}</select>`;
 }
 // Lager eines Geschenks/einer Bestellung (ältere Einträge: Lager aus der Abrechnung)
 const gLager = g => { const l=lagerListe(); const v=g.lagerId||g.bez?.lagerId; return l.some(x=>x.id===v) ? v : letztesLager(); };
@@ -4096,12 +4117,16 @@ function gSubmit(ctx, d){
   if(d.erledigt && !r.erledigt) g.erledigtVon=wer; if(!d.erledigt) delete g.erledigtVon;
   if(d.bereit || d.erledigt){ g.bereit=r.bereit||todayISO(); if(!r.bereit) g.bereitVon=wer; } else { g.bereit=null; delete g.bereitVon; }
   if(g.typ==="bestellung") delete g.verp;
+  let rechWeg=[];
+  if(!VK && r.id){ if(d.grech) g.rechnungId=d.grech; else delete g.rechnungId;
+    rechWeg=state.verkaeufe.filter(x=>x.geschenkId===g.id && x.id!==d.grech); }   // Verknüpfung an anderen Rechnungen lösen
   if(g.typ==="bestellung" && mehrLager() && d.glager){ g.lagerId=d.glager; merkeLager(d.glager); } else delete g.lagerId;   // Geschenke immer aus dem Hauptlager
   { if(d.erledigt && d.bbez){ const betrag = d.bbetrag ? num(d.bbetrag) : g.typ==="bestellung" ? gPreis(artikel) : gGesamt(g); if(betrag==null || betrag<0){ toast("Bitte einen gültigen Betrag eingeben."); return true; }
       const tg=d.btrink?num(d.btrink):0; if(tg==null || tg<0){ toast("Bitte ein gültiges Trinkgeld eingeben."); return true; }
       g.bez={datum:d.bdatum||todayISO(), zahlung:d.bzahlung||"bar", betrag:r2(betrag), ...(tg>0?{trink:r2(tg)}:{}), ...(g.typ==="bestellung"&&mehrLager()&&d.glager?{lagerId:d.glager}:{})}; }
     else delete g.bez; }
-  closeModal(false); busy(async()=>{ await G.save(g); toast(r.id?"Gespeichert":g.typ==="bestellung"?"Bestellung angelegt":"Geschenk-Bestellung angelegt"); });
+  let doppelt=false; if(g.rechnungId && g.bez){ delete g.bez; doppelt=true; }   // per Rechnung verrechnet: nicht zusätzlich als „bezahlt“ buchen
+  closeModal(false); busy(async()=>{ for(const x of rechWeg){ const o={...x}; delete o.geschenkId; await store.save("verkaeufe",o); } await G.save(g); toast(doppelt?"Gespeichert. „Bezahlt“ wurde entfernt, weil die Rechnung das Geld schon ins Kassabuch bringt.":r.id?"Gespeichert":g.typ==="bestellung"?"Bestellung angelegt":"Geschenk-Bestellung angelegt"); });
   return true;
 }
 function gClick(act, id){
@@ -4112,8 +4137,11 @@ function gClick(act, id){
         <p class="sub" style="margin:0">Wird beim Geschenk-Angebot zum Preis der Artikel dazugerechnet. Die Verkäufer bekommen die Preise mit der Preisliste.</p>
         <div class="fields">${G_VERP.map(v=>F(v+" (€)",`<input name="vp:${esc(v)}" value="${esc(fmtEin(vp[v]))}" inputmode="decimal" placeholder="0,00">`)).join("")}</div>
         <div class="row"><span class="spacer"></span><button class="btn" type="button" data-act="close">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`,{kind:"verppreise", rec:{}}); return true; }
-    case "g-rech": { const g=modalCtx.rec; const pos=(g.artikel||[]).filter(x=>num(x.menge)>0).map(x=>{ const a=artikelById(x.id); return {artikelId:a?a.id:undefined, text:a?.name||x.name||"", menge:num(x.menge), einheit:a?.einheit||"", preis:a?num(a.preis):null, ust:a?.ust??10}; });
-      closeModal(false); docModal({typ:"rechnung", kunde:{name:g.name||"", adr:[]}, positionen:pos.length?pos:[{menge:1}], notiz:""}); if(VK) VKS.sync(); return true; }
+    case "g-rech": { const g=modalCtx.rec; let pos;
+      if(g.typ==="bestellung") pos=(g.artikel||[]).filter(x=>num(x.menge)>0).map(x=>{ const a=artikelById(x.id); return {artikelId:a?a.id:undefined, text:a?.name||x.name||"", menge:num(x.menge), einheit:a?.einheit||"", preis:a?num(a.preis):null, ust:a?.ust??10}; });
+      else { const inh=[gArtText(g), g.verp].filter(Boolean).join(", ")||(g.konfig||"").trim().split("\n")[0]||""; const a=artikelById(g.artikel?.[0]?.id);   // Geschenk: eine Zeile je Set zum Set-Preis
+        pos=[{text:`Geschenk${inh?": "+inh:""}`, menge:num(g.menge)||1, einheit:"Stk", preis:gSetPreis(g)||null, ust:a?.ust??10}]; }
+      closeModal(false); docModal({typ:"rechnung", kunde:{name:g.name||"", adr:[]}, positionen:pos.length?pos:[{menge:1}], notiz:"", geschenkId:g.id}); if(VK) VKS.sync(); return true; }
     case "g-edit": { const g=G.list().find(x=>x.id===id); if(g && neuInfo(id)) neuWeg(id); if(g) gModal({...g, ...(g.erledigt&&!g.bez?{_altErl:true}:{})}); return true; }
     case "g-filter": state.gFilter=id; VK ? vkRender() : render(); return true;
     case "g-tick": { const g=G.list().find(x=>x.id===id); if(!g) return true; if(neuInfo(id)) neuWeg(id);
