@@ -166,6 +166,11 @@ tr:last-child td{border-bottom:0}
 .bankhint{display:none}.field:has(input[value=bank]:checked) .bankhint{display:block}.field:has(input[name=bez]:not(:checked)) .bankhint{display:none}
 .fields:has(input[name=zahlung][value=bank]:checked) .kassefeld{display:none}
 .status.kassenbox{display:grid;gap:6px}
+.mzov{position:fixed;inset:0;z-index:200;background:var(--surface);display:flex;flex-direction:column;gap:8px;padding:10px;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.mzbar{display:flex;align-items:center;gap:8px;font-size:1.1rem}.mzbar b{font-family:var(--f-mono);font-size:1.4rem}
+.mzwrap{flex:1;overflow:auto;background:#222;border-radius:8px;-webkit-overflow-scrolling:touch}.mzwrap canvas{display:block;max-width:none}
+.mzset{display:flex;gap:14px;flex-wrap:wrap;font-size:.85rem}.mzset label{display:flex;gap:6px;align-items:center}.mzset input{width:120px}
+.mzhint{font-size:.78rem;color:var(--muted)}
 .kwahl{margin-bottom:2px}.umbz td{color:var(--muted);font-style:italic}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:480px){.fields{grid-template-columns:1fr}}
@@ -626,6 +631,81 @@ function dueText(n){
   return [`mut`, `am ${fmtDate(n.due)}`];
 }
 
+// ---------- Milbenzähler (Probe): Foto der Gemüllwindel → Milben automatisch finden → per Fingertipp korrigieren ----------
+// Erkennung im Handy, ohne Internet: rotbraune, ovale Flecken in Milbengröße, die dunkler sind als die Umgebung.
+const MZ = {
+  img:null, cv:null, ctx:null, auto:[], man:[], weg:new Set(), el:10, zoom:1,
+  async start(file){
+    const url=URL.createObjectURL(file); const img=new Image(); img.src=url;
+    try{ await img.decode(); }catch(e){ toast("Das Foto lässt sich nicht öffnen."); return; }
+    const max=2400, k=Math.min(1, max/Math.max(img.naturalWidth, img.naturalHeight));
+    const cv=document.createElement("canvas"); cv.width=Math.round(img.naturalWidth*k); cv.height=Math.round(img.naturalHeight*k);
+    cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); URL.revokeObjectURL(url);
+    this.src=cv; this.data=cv.getContext("2d").getImageData(0,0,cv.width,cv.height).data; this.man=[]; this.weg=new Set(); this.zoom=1;
+    const root=document.createElement("div"); root.id="mz-root"; root.className="mzov";
+    root.innerHTML=`<div class="mzbar"><span><b id="mz-n">…</b> Milben</span><span class="spacer"></span><button type="button" class="btn" data-mz="z-">−</button><button type="button" class="btn" data-mz="z+">+</button></div>
+      <div class="mzwrap" id="mz-wrap"><canvas id="mz-c"></canvas></div>
+      <div class="mzset"><label>Empfindlichkeit <input type="range" id="mz-s" min="1" max="9" value="${localStorage.getItem("stockkarte-mz-s")||5}"></label><label>Milbengröße <input type="range" id="mz-g" min="1" max="9" value="${localStorage.getItem("stockkarte-mz-g")||5}"></label></div>
+      <div class="mzhint">Orange = automatisch gefunden, blau = von dir dazu. Tippen auf einen Kreis entfernt ihn, Tippen daneben setzt eine Milbe. Mit + vergrößern und mit dem Finger verschieben. Regler zuerst einstellen, dann korrigieren.</div>
+      <div class="row"><button type="button" class="btn" data-mz="abbr">Abbrechen</button><span class="spacer"></span><button type="button" class="btn primary" data-mz="ok">Übernehmen</button></div>`;
+    document.body.appendChild(root);
+    this.cv=root.querySelector("#mz-c"); this.cv.width=cv.width; this.cv.height=cv.height; this.ctx=this.cv.getContext("2d");
+    root.addEventListener("click", ev=>this.click(ev));
+    root.querySelector("#mz-s").addEventListener("input", ()=>this.erkennen());
+    root.querySelector("#mz-g").addEventListener("input", ()=>this.erkennen());
+    this.groesse(); this.erkennen();
+  },
+  groesse(){ const w=$("#mz-wrap"); if(w) this.cv.style.width=(w.clientWidth*this.zoom)+"px"; },
+  erkennen(){
+    const S=+$("#mz-s").value, Gr=+$("#mz-g").value; try{ localStorage.setItem("stockkarte-mz-s",S); localStorage.setItem("stockkarte-mz-g",Gr); }catch(e){}
+    const W=this.src.width, H=this.src.height, d=this.data, N=W*H;
+    // erwartete Milbenlänge: Windel (~45 cm) füllt ungefähr das Foto, Milbe ~1,6 mm; Regler verschiebt ×0,25 … ×4
+    const el=Math.max(4, Math.max(W,H)*1.6/450*Math.pow(2,(Gr-5)/2)); this.el=el;
+    const L=new Float32Array(N); for(let i=0,j=0;i<N;i++,j+=4) L[i]=0.299*d[j]+0.587*d[j+1]+0.114*d[j+2];
+    // Umgebungshelligkeit: Mittelwert in einem Fenster (Integralbild)
+    const I=new Float64Array((W+1)*(H+1)); for(let y=0;y<H;y++){ let row=0; for(let x=0;x<W;x++){ row+=L[y*W+x]; I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+row; } }
+    const rb=Math.max(6, Math.round(el*3));
+    const dT=Math.max(6, 22+(5-S)*5), rT=Math.max(2, 10+(5-S)*3), gR=0.68+(S-5)*0.03;
+    const m=new Uint8Array(N);
+    for(let y=0;y<H;y++){ const y0=Math.max(0,y-rb), y1=Math.min(H,y+rb+1);
+      for(let x=0;x<W;x++){ const i=y*W+x, j=i*4; const R=d[j], G=d[j+1], B=d[j+2];
+        if(R-B<rT || G>R*gR) continue;   // rotbraun: deutlich weniger Grün als Rot (Wachs/Pollen sind gelblich)
+        const x0=Math.max(0,x-rb), x1=Math.min(W,x+rb+1); const bg=(I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0])/((x1-x0)*(y1-y0));
+        if(bg-L[i]>dT) m[i]=1; } }
+    // zusammenhängende Flecken prüfen: Fläche, Form
+    const A=0.54*el*el, st=new Int32Array(N), pts=[];
+    for(let i0=0;i0<N;i0++){ if(m[i0]!==1) continue; let n=0, sx=0, sy=0, minx=1e9,maxx=-1,miny=1e9,maxy=-1, top=0; st[top++]=i0; m[i0]=2;
+      while(top){ const i=st[--top], x=i%W, y=(i/W)|0; n++; sx+=x; sy+=y; if(x<minx)minx=x; if(x>maxx)maxx=x; if(y<miny)miny=y; if(y>maxy)maxy=y;
+        for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const xx=x+dx, yy=y+dy; if(xx<0||yy<0||xx>=W||yy>=H) continue; const k=yy*W+xx; if(m[k]===1){ m[k]=2; st[top++]=k; } } }
+      const bw=maxx-minx+1, bh=maxy-miny+1, asp=Math.max(bw,bh)/Math.min(bw,bh), fill=n/(bw*bh);
+      if(n>=A*0.25 && n<=A*3.5 && asp<=3 && fill>=0.35) pts.push([sx/n, sy/n]); }
+    this.auto=pts; this.weg=new Set(); this.malen();
+  },
+  anz(){ return this.auto.length-this.weg.size+this.man.length; },
+  malen(){
+    const c=this.ctx; c.drawImage(this.src,0,0); const r=Math.max(6,this.el*1.1); c.lineWidth=Math.max(2,this.el*0.18);
+    c.strokeStyle="#ff7a00"; this.auto.forEach((p,i)=>{ if(this.weg.has(i)) return; c.beginPath(); c.arc(p[0],p[1],r,0,7); c.stroke(); });
+    c.strokeStyle="#1e88ff"; for(const p of this.man){ c.beginPath(); c.arc(p[0],p[1],r,0,7); c.stroke(); }
+    const n=$("#mz-n"); if(n) n.textContent=this.anz();
+  },
+  click(ev){
+    const b=ev.target.closest("[data-mz]");
+    if(b){ const a=b.dataset.mz;
+      if(a==="z+"||a==="z-"){ const w=$("#mz-wrap"), cx=(w.scrollLeft+w.clientWidth/2)/this.zoom, cy=(w.scrollTop+w.clientHeight/2)/this.zoom;
+        this.zoom=Math.min(12,Math.max(1,this.zoom*(a==="z+"?2:0.5))); this.groesse(); w.scrollLeft=cx*this.zoom-w.clientWidth/2; w.scrollTop=cy*this.zoom-w.clientHeight/2; }
+      else if(a==="abbr") this.zu();
+      else if(a==="ok"){ const i=$("#f-milben"); if(i){ i.value=this.anz(); i.dispatchEvent(new Event("input",{bubbles:true})); } toast(`${this.anz()} Milben übernommen`); this.zu(); }
+      return; }
+    if(ev.target!==this.cv) return;
+    const rc=this.cv.getBoundingClientRect(), k=this.cv.width/rc.width, x=(ev.clientX-rc.left)*k, y=(ev.clientY-rc.top)*k;
+    const tr=Math.max(this.el*1.6, 16*k), nah=(p)=>Math.hypot(p[0]-x,p[1]-y)<=tr;
+    let i=this.man.findIndex(nah); if(i>=0){ this.man.splice(i,1); this.malen(); return; }
+    i=this.auto.findIndex((p,j)=>!this.weg.has(j)&&nah(p)); if(i>=0){ this.weg.add(i); this.malen(); return; }
+    this.man.push([x,y]); this.malen();
+  },
+  zu(){ $("#mz-root")?.remove(); this.src=null; this.data=null; }
+};
+
 // ---------- Rendern ----------
 function render(){
   if(VK){ vkRender(); return; }
@@ -942,7 +1022,7 @@ function entryFields(typ, e){
       F("Nächste Durchsicht (optional)", inp("naechste",e.naechste,'type="date"')+`<span class="hint">Leer lassen = automatisch: vom 25. April bis 15. Juli nach ${SAISON.tage} Tagen, sonst nach ${SAISON.sonst} Tagen.</span>`,"full")];
     case "varroa": return [
       F("Methode", `<select id="f-methode" name="methode">${opts(["Gemülldiagnose","Puderzucker","Auswaschung"],e.methode||"Gemülldiagnose",false)}</select>`,"full"),
-      F("Milben gezählt", inp("milben",e.milben,'type="number" min="0" inputmode="numeric"')),
+      F("Milben gezählt", inp("milben",e.milben,'type="number" min="0" inputmode="numeric"')+`<label class="btn" style="margin-top:6px">📷 Windel-Foto zählen<input type="file" id="f-mzfoto" accept="image/*" hidden></label><span class="hint">Probe: Milben auf dem Foto automatisch finden, dann per Fingertipp korrigieren.</span>`),
       F("Tage Windel", inp("tage",e.tage||"3",'type="number" min="1" inputmode="numeric"')),
       F("Befall in % (Puderzucker/Auswaschung)", inp("befall",e.befall,'type="number" min="0" step="0.1" inputmode="decimal"'),"full"),
       `<p class="hint field full" style="margin:0">Behandlungsschwelle natürlicher Milbenfall pro Tag: ${schwellenText()}. Bei Puderzucker oder Auswaschung ab 3 % behandeln.</p>`];
@@ -3698,7 +3778,7 @@ function vkShare(v){
 }
 
 // --- Verkäufermodus (auf dem Handy des Verkäufers) ---
-const APP_V = 62;   // mit CACHE in sw.js hochzählen
+const APP_V = 63;   // mit CACHE in sw.js hochzählen
 // Info an den Imker: welche App-Version läuft auf dem Verkäufer-Handy
 const vkInfo = () => ({v:APP_V});
 const VKS = {
@@ -4329,6 +4409,7 @@ document.addEventListener("change", ev=>{
 document.addEventListener("input", bizInput);
 document.addEventListener("input", ev=>{ if(modalCtx?.kind==="geschenk" && ev.target.closest?.("#sheet") && ev.target.name!=="bbetrag") gaSumme(); });
 document.addEventListener("change", ev=>{ if(modalCtx?.kind==="geschenk" && ev.target.name==="verp") gaSumme(); });
+document.addEventListener("change", ev=>{ if(ev.target.id==="f-mzfoto" && ev.target.files?.[0]){ MZ.start(ev.target.files[0]); ev.target.value=""; } });
 document.addEventListener("keydown", ev=>{ if(ev.key==="Enter" && ev.target.matches?.("tr[data-act]") && !ev.target.matches("[data-act=edit-queen]")) ev.target.click(); });
 document.addEventListener("input", ev=>{
   if(ev.target.id!=="zbq") return;

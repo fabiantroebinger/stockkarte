@@ -457,6 +457,15 @@ das Wechselgeld aus der Hauptkasse in die Lagerkasse umgebucht (abwählbar).
   • Geschenke werden immer aus dem Hauptlager abgebucht, ihr Geld kommt in
     die Hauptkasse. Bei Bestellungen wählst du das Lager oben im Fenster.
 
+WECHSELGELD
+  Damit „abzuschöpfen“ stimmt, muss das Wechselgeld als Geld in der Kasse
+  gebucht sein (Umbuchung aus der Hauptkasse). Das passiert automatisch,
+  wenn du unter „Kassen“ das Wechselgeld einträgst oder änderst und das
+  Häkchen „aus der Hauptkasse übergeben“ gesetzt ist. Fehlt es, zeigt das
+  Kassabuch einen Hinweis mit dem Knopf „… aus der Hauptkasse umbuchen“.
+  Beispiel: 100 € Wechselgeld + 157 € Umsatz = 257 € in der Kasse,
+  abzuschöpfen 157 €.
+
 KASSABUCH JE KASSE
   Oben im Kassabuch wählst du: Alle | Hauptkasse | Kasse Untertor | … | Bank.
   Bei einer einzelnen Kasse siehst du nur deren Buchungen und Umbuchungen,
@@ -511,3 +520,27 @@ GESCHENK PER RECHNUNG VERRECHNEN
   • Geschenke, die ohne Betrag und ohne Rechnung abgehakt sind, nennt ein
     Hinweis unter der Übersicht mit Namen, damit du die Rechnung
     nachtragen kannst.
+
+
+
+
+MILBEN PER FOTO ZÄHLEN (PROBE)
+------------------------------
+Bei einer Varroa-Kontrolle (Gemülldiagnose) gibt es unter „Milben gezählt“
+den Knopf „📷 Windel-Foto zählen“:
+  1. Foto aufnehmen oder aus der Mediathek wählen.
+  2. Die App sucht rotbraune, ovale Flecken in Milbengröße und kreist sie
+     orange ein. Oben steht die Zahl.
+  3. Korrigieren: Tippen auf einen Kreis entfernt ihn, Tippen daneben setzt
+     eine Milbe (blau). Mit + vergrößern, mit dem Finger verschieben.
+  4. „Übernehmen“ trägt die Zahl bei „Milben gezählt“ ein.
+  Regler:
+  • Empfindlichkeit: höher = findet mehr (auch blassere Milben, aber mehr
+    Fehltreffer), niedriger = strenger.
+  • Milbengröße: passt die erwartete Größe an. Ist die Windel nur zum Teil
+    auf dem Foto (näher fotografiert), den Regler nach rechts schieben.
+  Die Regler zuerst einstellen, dann korrigieren (beim Verschieben wird
+  neu erkannt). Die Einstellung merkt sich die App.
+  Gute Fotos: ganze Windel von oben, gleichmäßiges Licht ohne harte
+  Schatten, helle Windel. Das Foto wird nicht gespeichert und verlässt das
+  Handy nicht.
